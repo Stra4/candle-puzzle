@@ -1,17 +1,39 @@
 /* Candle Crypt: Melt — © 2026 Zengrove Games. All rights reserved.
-   Saved progress and settings. The key is separate from the one Candle Crypt uses. */
+   Saved progress and settings. The key is separate from the one Candle Crypt uses.
+   New fields may be added here; a field that is already here never changes its meaning, so old saves keep loading. */
 const Store = (() => {
   const KEY = 'candlecrypt.melt.v1';
-  const data = { done: {}, last: null, sound: true, volume: 70, arrows: false };
-  try {
-    const old = JSON.parse(localStorage.getItem(KEY));
-    if (old && typeof old === 'object') for (const k in data) if (typeof old[k] === typeof data[k] || k === 'last') data[k] = old[k] ?? data[k];
-  } catch (e) { /* private window or broken save: start clean */ }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* play on without saving */ } };
+  const data = {
+    done: {},          // level id: most wax left at the stairs
+    last: null, sound: true, volume: 70, arrows: false,
+    flames: {},        // level id: 1 stairs + 2 ember carried out + 4 fewest steps + 8 without undo + 16 without a hint + 32 a hint was used
+    time: {},          // level id: best time in seconds
+    skipped: {},       // level id: 1
+    embers: 3,         // in the pocket, to spend on hints
+    stats: {},         // counters for the achievements
+    got: {},           // achievement id: 1
+    flame: 'orange', music: true, clock: false
+  };
+  let box = null;
+  const plain = v => v && typeof v === 'object' && !Array.isArray(v);
+  function read(from) {
+    box = from;
+    try {
+      const old = JSON.parse(box.getItem(KEY));
+      if (plain(old)) for (const k in data) {
+        if (k === 'last') data.last = typeof old.last === 'string' ? old.last : data.last;
+        else if (plain(data[k]) ? plain(old[k]) : typeof old[k] === typeof data[k]) data[k] = old[k];
+      }
+    } catch (e) { /* private window or broken save: start clean */ }
+    for (const id in data.done) data.flames[id] |= 1; // saves from build 1 know only that a level was solved
+  }
+  const save = () => { try { box.setItem(KEY, JSON.stringify(data)); } catch (e) { /* play on without saving */ } };
+  try { read(window.localStorage); } catch (e) { /* storage blocked */ }
   return {
+    read, save,
     get: k => data[k],
     set(k, v) { data[k] = v; save(); },
-    // done[id] = most wax left at the exit
-    finish(id, wax) { data.done[id] = Math.max(wax, data.done[id] || 0); save(); }
+    count(name, n = 1) { data.stats[name] = (data.stats[name] || 0) + n; }, // saved together with the next save
+    erase() { try { box.removeItem(KEY); } catch (e) { /* nothing was saved */ } box = null; } // no box: the page saves nothing more while it closes
   };
 })();

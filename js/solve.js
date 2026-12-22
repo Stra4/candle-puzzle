@@ -116,13 +116,16 @@
     return Object.assign(info, { list });
   }
 
-  /* A way to the stairs from here, or null if there is none. It avoids the ember and the shortest route when
-     there is another way, so a hint helps you out but does not hand you the extra flames. */
-  function way(level, from) {
-    const { list } = all(level, from, 4e5);
-    if (!list.length) return null;
-    const plain = list.filter(s => s.ember === from.ember && s.steps > level.par);
-    return (plain[0] || list.find(s => s.ember === from.ember) || list[0]).path;
+  /* A way to the stairs from here, or null if there is none.
+     aim  'stairs'  avoids the ember and the shortest route when there is another way, so a hint helps you out
+                    but does not hand you the extra flames
+          'ember'   carries the ember out          'steps'  takes the fewest steps */
+  function way(level, from, aim = 'stairs') {
+    const { list } = all(level, from, 4e5), first = f => (list.find(f) || { path: null }).path;
+    if (aim === 'ember') return first(s => s.ember);
+    if (aim === 'steps') return first(s => s.steps <= level.par);
+    const plain = s => s.ember === from.ember;
+    return first(s => plain(s) && s.steps > level.par) || first(plain) || first(() => true);
   }
 
   const Solve = { compile, walk, all, way };

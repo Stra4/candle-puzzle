@@ -17,7 +17,7 @@
 <link rel="preload" href="fonts/alegreya-sc-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 </head>
-<body data-screen="title">
+<body data-screen="title" data-ads="none">
 <canvas id="cv" aria-hidden="true"></canvas>
 
 <svg hidden>
@@ -31,6 +31,11 @@
   <symbol id="i-left" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
   <symbol id="i-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></symbol>
+  <symbol id="i-lamp" viewBox="0 0 24 24"><path d="M9 6a3 3 0 0 1 6 0M7 6h10M8 6 6.500 18h11L16 6M9 18v2.500h6V18"/><path d="M12 9.200c2 2.300 1.900 5.300 0 5.900-1.900-.6-2-3.600 0-5.900z" style="fill:currentColor;stroke:none"/></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><path d="M3 5.500h18v13H3z"/><path d="M10 9v6l5-3z" style="fill:currentColor"/></symbol>
+  <symbol id="i-skip" viewBox="0 0 24 24"><path d="M5 6v12l8-6zM13 6v12l6.500-6zM20 6v12"/></symbol>
+  <symbol id="i-ember" viewBox="0 0 24 24"><path d="M4 13 8 5.500h8l4 6.500-4.500 7h-8z" style="fill:var(--o,#4a3846);stroke:none"/><path d="M8 13l2-4h4l2 3-2 3.500h-4z" style="fill:var(--i,#2b1e2a);stroke:none"/></symbol>
+  <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 1.500c5.500 6 7 9.500 7 13a7 7 0 0 1-14 0c0-3.500 1.500-7 7-13z" style="fill:var(--o,#4a3846);stroke:none"/><path d="M12 10c2.700 2.800 3.400 4.600 3.400 6.200a3.400 3.400 0 0 1-6.800 0c0-1.600.7-3.400 3.400-6.200z" style="fill:var(--i,#2b1e2a);stroke:none"/></symbol>
 </svg>
 
 <!-- Title -->
@@ -39,23 +44,36 @@
   <div class="stack">
     <button class="btn main" id="tPlay">Play</button>
     <button class="btn" id="tLevels">Levels</button>
-    <button class="btn" id="tSettings">Settings</button>
+    <button class="btn" id="tAwards">Achievements</button>
+    <p id="tFlames"></p>
   </div>
+  <button class="btn ico" id="tSettings" aria-label="Settings"><svg><use href="#i-menu"/></svg></button>
   <button class="btn ico fsbtn" id="tFull" aria-label="Full screen"><svg><use href="#i-full"/></svg></button>
-  <p class="ver" id="version" data-build="1"></p>
+  <p class="ver" id="version" data-build="2"></p>
 </section>
 
 <!-- Level select -->
-<section class="screen" id="levels">
-  <header><button class="btn ico" id="lBack" aria-label="Back"><svg><use href="#i-back"/></svg></button><h2>Levels</h2></header>
-  <div id="grid"></div>
+<section class="screen list" id="levels">
+  <header><button class="btn ico back" aria-label="Back"><svg><use href="#i-back"/></svg></button><h2>Levels</h2><p class="sum" id="lSum"></p></header>
+  <div class="scroll" id="grid"></div>
+</section>
+
+<!-- Achievements and flame colours -->
+<section class="screen list" id="awards">
+  <header><button class="btn ico back" aria-label="Back"><svg><use href="#i-back"/></svg></button><h2>Achievements</h2><p class="sum" id="aSum"></p></header>
+  <div class="scroll">
+    <h3>Your flame</h3>
+    <div id="colours"></div>
+    <div id="colourP" aria-live="polite"></div>
+    <div id="achs"></div>
+  </div>
 </section>
 
 <!-- Play -->
 <section class="screen" id="play">
   <div class="head">
     <button class="btn ico" id="menu" aria-label="Menu"><svg><use href="#i-menu"/></svg></button>
-    <h2 id="lname"></h2>
+    <h2 id="lname"><span id="lvname"></span><small><span id="lvno"></span><span id="stepn"></span><span id="clock"></span><svg id="emb"><use href="#i-ember"/></svg></small></h2>
     <button class="btn ico fsbtn" id="full" aria-label="Full screen"><svg><use href="#i-full"/></svg></button>
   </div>
   <div id="meter" role="img">
@@ -64,7 +82,10 @@
     <div id="tiers"><span>Short</span><span>Medium</span><span>Tall</span></div>
   </div>
   <div id="slot"></div>
-  <p id="hint" aria-live="polite"></p>
+  <div class="say">
+    <button class="btn ico" id="lamp" aria-label="Hint" title="Hint (H)"><svg><use href="#i-lamp"/></svg><b id="lampn"></b></button>
+    <p id="hint" aria-live="polite"></p>
+  </div>
   <div class="ctl">
     <div id="pad">
       <button class="btn" data-d="U" aria-label="Up"><svg><use href="#i-up"/></svg></button>
@@ -76,29 +97,55 @@
     <button class="btn act" id="undo"><svg><use href="#i-undo"/></svg><span>Undo</span><kbd>Z</kbd></button>
   </div>
   <div id="end" role="dialog" aria-labelledby="endT" hidden>
-    <div class="box"><h2 id="endT"></h2><p id="endP"></p><div class="row" id="endB"></div></div>
+    <div class="box"><h2 id="endT"></h2><div id="endF"></div><p id="endP"></p><div id="endX"></div><div class="row" id="endB"></div></div>
   </div>
+  <div id="banner"><small></small><b></b><span></span></div>
 </section>
 
-<!-- Settings and pause menu, above every screen -->
-<div id="sheet" role="dialog" aria-labelledby="sheetT" hidden>
+<!-- Hint, above the play screen -->
+<div class="over" id="help" role="dialog" aria-labelledby="helpT" hidden>
   <div class="box">
-    <h2 id="sheetT">Settings</h2>
-    <label class="opt"><span>Sound</span><input type="checkbox" id="oSound"></label>
-    <label class="opt"><span>Volume</span><input type="range" id="oVol" min="0" max="100" step="5"></label>
-    <label class="opt"><span>On-screen arrows</span><input type="checkbox" id="oArrows"></label>
-    <p class="note" id="iosNote" hidden>For full screen on iPhone: Share, then Add to Home Screen.</p>
-    <div class="row" id="pauseB"><button class="btn" id="sLevels">Levels</button><button class="btn" id="sTitle">Title</button></div>
-    <button class="btn main" id="sClose">Done</button>
+    <h2 id="helpT">Need a light?</h2>
+    <p id="helpP"></p>
+    <button class="btn main" id="hEmber"></button>
+    <button class="btn" id="hFree"></button>
+    <button class="btn" id="hSkip"></button>
+    <button class="btn plain" id="hClose">Not now</button>
   </div>
 </div>
 
+<!-- Settings and pause menu, above every screen -->
+<div class="over" id="sheet" role="dialog" aria-labelledby="sheetT" hidden>
+  <div class="box">
+    <h2 id="sheetT">Settings</h2>
+    <div class="opts">
+      <label class="opt"><span>Sound effects</span><input type="checkbox" id="oSound"></label>
+      <label class="opt"><span>Music</span><input type="checkbox" id="oMusic"></label>
+      <label class="opt"><span>Volume</span><input type="range" id="oVol" min="0" max="100" step="5"></label>
+      <label class="opt"><span>On-screen arrows</span><input type="checkbox" id="oArrows"></label>
+      <label class="opt"><span>Show time</span><input type="checkbox" id="oClock"></label>
+      <label class="opt" id="adsRow" hidden><span>Preview: with ads</span><input type="checkbox" id="oAds"></label>
+    </div>
+    <p class="note" id="iosNote" hidden>For full screen on iPhone: Share, then Add to Home Screen.</p>
+    <div class="row" id="pauseB"><button class="btn" id="sLevels">Levels</button><button class="btn" id="sTitle">Title</button></div>
+    <button class="btn main" id="sClose">Done</button>
+    <button class="btn plain" id="sErase">Erase progress</button>
+  </div>
+</div>
+
+<div id="toast" role="status"><svg><use href="#i-flame"/></svg><div><b></b><span></span></div></div>
+
 <script src="js/rules.js"></script>
+<script src="js/solve.js"></script>
 <script src="js/levels.js"></script>
 <script src="js/storage.js"></script>
+<script src="js/achievements.js"></script>
 <script src="js/audio.js"></script>
+<script src="js/ads.js"></script>
 <script src="js/render.js"></script>
 <script src="js/input.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/menus.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>

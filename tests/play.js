@@ -1,84 +1,234 @@
 #!/usr/bin/env node
 /* Candle Crypt: Melt — browser test. Needs Playwright (npm i -g playwright).
-   node tests/play.js [folder for screenshots]
-   Plays every level to the end with real input, and checks undo, restart, saving and the layout on several screens. */
-const path = require('path'), { chromium } = require('playwright'), { solve } = require('../tools/solver.js');
-const Rules = require('../js/rules.js'), LEVELS = require('../js/levels.js');
-const URL = 'file://' + path.join(__dirname, '../index.html'), shots = process.argv[2];
-const KEY = { U: 'ArrowUp', D: 'ArrowDown', L: 'ArrowLeft', R: 'ArrowRight' };
-let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('FAIL: ' + m); } };
-const wax = p => p.textContent('#waxn').then(Number);
+     node tests/play.js [folder for screenshots]
+     ONLY=ads,phone node tests/play.js     only some parts
+   Plays every level to the end with real input, and checks undo, restart, saving, flames, achievements,
+   hints, skipping, the ad flow (with a test ad and with a stand-in for the CrazyGames SDK), touch,
+   and the layout on several displays, with and without a notch. */
+const path = require('path'), http = require('http'), fs = require('fs'), os = require('os'), { chromium } = require('playwright');
+const Solve = require('../js/solve.js'), { LEVELS, CHAPTERS } = require('../js/levels.js');
+const ROOT = path.join(__dirname, '..'), shots = process.argv[2], KEY = { U: 'ArrowUp', D: 'ArrowDown', L: 'ArrowLeft', R: 'ArrowRight' };
+let bad = 0, URL = ''; const ok = (c, m) => { if (!c) { bad++; console.log('FAIL: ' + m); } };
+const best = l => { const r = Solve.all(l).list; return { quick: r[0], ember: r.find(s => s.ember), both: r.find(s => s.ember && s.steps === l.par) }; };
+const keys = async (p, s) => { for (const k of s) await p.keyboard.press(KEY[k]); };
+const text = (p, q) => p.textContent(q), wax = p => text(p, '#waxn').then(Number), store = (p, k) => p.evaluate(k => Store.get(k), k);
+const ended = p => p.waitForSelector('#end:not([hidden])', { timeout: 4000 });
 
+// the game is served over http, as it will be online
+const TYPE = { html: 'text/html', js: 'text/javascript', css: 'text/css', woff2: 'font/woff2', png: 'image/png', webmanifest: 'application/manifest+json' };
+const server = http.createServer((q, r) => {
+  const f = path.join(ROOT, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html'));
+  fs.readFile(f.startsWith(ROOT) ? f : '', (e, b) => { r.writeHead(e ? 404 : 200, { 'content-type': TYPE[f.split('.').pop()] || 'text/plain' }); r.end(e ? '' : b); });
+});
+
+async function page(browser, name, opt = {}, query = '') {
+  const c = await browser.newContext({ viewport: { width: 640, height: 400 }, ...opt }), p = await c.newPage(); p.setDefaultTimeout(8000);
+  p.on('pageerror', e => ok(false, name + ': page error: ' + e)); p.on('console', m => m.type() === 'error' && ok(false, name + ': ' + m.text()));
+  if (opt.before) await opt.before(p, c);
+  await p.goto(URL + query); await p.waitForFunction(() => document.querySelector('#version').textContent && document.body.dataset.screen === 'title');
+  await p.evaluate(() => { Draw.pace = () => {}; }); // drawing without a graphics card is slow: keep the pictures sharp
+  return p;
+}
+
+// all 40 levels in order as a new player, always along the way that carries the ember out
 async function progress(browser) {
-  const p = await browser.newPage({ viewport: { width: 1280, height: 800 } }); p.on('pageerror', e => ok(false, 'page error: ' + e));
-  await p.goto(URL); await p.click('#tPlay');
+  const p = await page(browser, 'progress', { reducedMotion: 'reduce' }); await p.click('#tPlay'); // reduced motion: no pause before the panel opens
   for (const [i, l] of LEVELS.entries()) {
-    ok((await p.textContent('#lname')).startsWith(l.name), 'level ' + (i + 1) + ' should be ' + l.name);
-    const s = solve(l).solutions[0];
-    for (const m of s.path) await p.keyboard.press(KEY[m]);
-    await p.waitForSelector('#end:not([hidden])', { timeout: 3000 }).catch(() => ok(false, l.name + ' did not end'));
-    ok((await p.textContent('#endP')).includes(s.wax + ' wax left'), l.name + ': wax left differs from the solver');
+    ok((await text(p, '#lvname')) === l.name, 'level ' + (i + 1) + ' should be ' + l.name);
+    const s = best(l).ember; await keys(p, s.path);
+    await ended(p).catch(() => ok(false, l.name + ' did not end'));
+    ok((await text(p, '#endP')).includes(`${s.steps} steps, ${s.wax} wax left`), l.name + ': steps or wax differ from the solver');
+    ok(await p.locator('#endF .lit').count() === (s.steps === l.par ? 3 : 2), l.name + ': wrong number of flames');
     await p.keyboard.press('Enter');
   }
   ok(await p.getAttribute('body', 'data-screen') === 'levels', 'after the last level comes the level list');
-  await p.reload(); await p.click('#tLevels');
-  ok(await p.locator('.lv.done').count() === LEVELS.length, 'progress is kept after a reload');
-  await p.close();
+  ok(await p.locator('.lv.done').count() === 40, 'all 40 are solved');
+  await p.reload(); await p.click('#tLevels'); ok(await p.locator('.lv.done').count() === 40, 'progress is kept after a reload');
+  const got = await store(p, 'got');
+  for (const id of ['crypt', 'caverns', 'crystal', 'magma', 'core', 'flames30', 'flames60', 'ember1', 'ember20', 'ember40', 'sure', 'own', 'quick', 'race', 'sunset', 'thread']) ok(got[id], 'achievement ' + id);
+  ok(await store(p, 'embers') === 43, 'one ember for each level, and 3 at the start');
+  // the fewest steps everywhere completes the collection
+  for (const [i, l] of LEVELS.entries()) { const b = best(l); if (b.ember.steps !== l.par) { await p.click(`.lv >> nth=${i}`); await keys(p, b.quick.path); await ended(p); await p.click('#menu', { force: true, timeout: 500 }).catch(() => {}); await p.evaluate(() => { document.querySelector('#sTitle').click(); document.querySelector('#tLevels').click(); }); } }
+  ok((await text(p, '#lSum')) === '120 / 120', 'all 120 flames'); ok(await p.locator('.tm').count() === 5, 'a time for every finished chapter'); ok((await store(p, 'got')).flames120, 'achievement for all flames');
+  await p.keyboard.press('Escape'); await p.click('#tAwards');
+  await p.click('[aria-label="Rainbow flame"]'); ok(await store(p, 'flame') === 'rainbow', 'the rainbow flame can be chosen');
+  if (shots) await p.screenshot({ path: path.join(shots, 'awards.png') });
+  await p.context().close();
 }
 
 async function controls(browser) {
-  const p = await browser.newPage({ viewport: { width: 1280, height: 800 } }); p.on('pageerror', e => ok(false, 'page error: ' + e));
-  await p.goto(URL); await p.click('#tLevels');
+  const p = await page(browser, 'controls'); await p.click('#tLevels');
   ok(await p.locator('.lv:not([disabled])').count() === 1, 'a new player has only level 1 open');
-  await p.click('.lv >> nth=0');
-  await p.keyboard.press('d'); await p.keyboard.press('ArrowRight'); ok(await wax(p) === 6, 'two steps burn 2');
+  await p.click('.lv >> nth=0'); ok(/arrow keys/.test(await text(p, '#hint')), 'the first text explains the controls');
+  await p.keyboard.press('d'); ok((await text(p, '#hint')) === LEVELS[0].hint, 'then comes the hint of the level'); await p.keyboard.press('ArrowRight'); ok(await wax(p) === 6, 'two steps burn 2');
   await p.keyboard.press('a'); ok(await wax(p) === 6, 'no way back over the trail');
   await p.keyboard.press('r'); ok(await wax(p) === 8, 'R restarts');
   await p.keyboard.press('z'); ok(await wax(p) === 6, 'undo brings back a restart');
   await p.click('#undo'); await p.click('#undo'); ok(await wax(p) === 8, 'undo button'); ok(await p.isDisabled('#undo'), 'nothing left to undo');
-  await p.mouse.move(600, 400); await p.mouse.down(); await p.mouse.move(680, 405, { steps: 4 }); await p.mouse.up(); ok(await wax(p) === 7, 'a swipe is one step');
-  for (const k of ['Right', 'Right', 'Right', 'Down', 'Down', 'Down']) await p.keyboard.press('Arrow' + k);
-  await p.keyboard.press('ArrowDown'); await p.waitForSelector('#end:not([hidden])'); ok((await p.textContent('#endT')) === 'Burnt out', 'wax 0 ends the try');
+  await keys(p, 'RRRRDDDD'); await ended(p); ok((await text(p, '#endT')) === 'Burnt out', 'wax 0 ends the try');
   await p.keyboard.press('z'); ok(await p.isHidden('#end') && await wax(p) === 1, 'undo after burning out');
-  await p.keyboard.press('Escape'); await p.click('#oArrows'); await p.click('#oSound'); await p.click('#sClose'); ok(await p.isVisible('#pad'), 'arrows on');
+  await p.keyboard.press('Escape'); for (const o of ['#oArrows', '#oSound', '#oMusic', '#oClock']) await p.click(o); await p.click('#sClose');
+  ok(await p.isVisible('#pad'), 'arrows on'); ok(await p.isVisible('#clock'), 'clock on');
   await p.click('#restart'); await p.click('[data-d=R]'); ok(await wax(p) === 7, 'on-screen arrow');
-  await p.reload(); ok(await p.evaluate(() => document.body.classList.contains('arrows') && !Store.get('sound')), 'settings are kept');
-  await p.close();
+  await p.reload(); ok(await p.evaluate(() => document.body.classList.contains('arrows') && document.body.classList.contains('clock') && !Store.get('sound') && !Store.get('music')), 'settings are kept');
+  await p.click('#tSettings'); await p.click('#sErase'); await p.click('#sErase'); await p.waitForFunction(() => typeof Store !== 'undefined' && !Store.get('last') && document.body.dataset.screen === 'title'); ok(!Object.keys(await store(p, 'flames')).length && await store(p, 'sound'), 'erase progress');
+  await p.context().close();
 }
 
-async function layout(browser, name, width, height, touch) {
-  const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: 2 }), p = await ctx.newPage();
-  p.on('pageerror', e => ok(false, name + ' page error: ' + e));
-  await p.goto(URL + '?unlock=all');
-  if (shots) await p.screenshot({ path: path.join(shots, name + '-title.png') });
-  await p.click('#tLevels'); if (shots) await p.screenshot({ path: path.join(shots, name + '-levels.png') });
-  await p.click('.lv >> nth=8');
-  for (const m of 'LDR') await p.keyboard.press(KEY[m]);
-  for (const arrows of [false, true]) {
-    await p.evaluate(a => document.body.classList.toggle('arrows', a), arrows); await p.waitForTimeout(250);
-    const r = await p.evaluate(() => {
-      const box = q => { const b = document.querySelector(q).getBoundingClientRect(); return b.width ? { q, l: b.left, t: b.top, r: b.right, b: b.bottom } : null; };
-      const all = ['#menu', '#full', '#lname', '#meter', '#slot', '#hint', '#undo', '#restart', '#pad'].map(box).filter(Boolean), e = [];
-      for (const a of all) {
-        if (a.l < 0 || a.t < 0 || a.r > innerWidth || a.b > innerHeight) e.push(a.q + ' leaves the screen');
-        for (const b of all) if (a.q < b.q && a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1) e.push(a.q + ' overlaps ' + b.q);
+// swipe, drag and tap, with a real tile size
+async function touch(browser) {
+  const p = await page(browser, 'touch', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, '?unlock=all'); await p.click('#tLevels'); await p.click('.lv >> nth=8'); // The Chain
+  const at = (x, y) => p.evaluate(([x, y]) => { const s = document.querySelector('#slot').getBoundingClientRect(), a = Draw.tileAt(LEVELS[8], s, 0, 0), b = Draw.tileAt(LEVELS[8], s, 1, 0), t = 1 / (b[0] - a[0]); return [(x + 0.5 - a[0]) * t, (y + 0.5 - a[1]) * t]; }, [x, y]);
+  const cdp = await p.context().newCDPSession(p), send = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y }] });
+  await send('touchStart', 200, 700); await send('touchMove', 260, 702); await send('touchMove', 340, 702); await send('touchEnd'); ok(await wax(p) === 14, 'a long swipe is one step: ' + await wax(p));
+  await p.keyboard.press('r');
+  const [x1, y1] = await at(1, 2), [x2] = await at(4, 2), [, y2] = await at(4, 3);
+  await Promise.all([send('touchStart', x1, y1), send('touchMove', x2, y1), send('touchEnd')]); ok(await wax(p) === 14, 'a quick flick from the candle is one step: ' + await wax(p));
+  await p.keyboard.press('r'); await send('touchStart', x1, y1);
+  for (let i = 1; i <= 12; i++) { await send('touchMove', x1 + (x2 - x1) * i / 12, y1); await p.waitForTimeout(35); } await p.waitForTimeout(250); ok(await wax(p) === 12, 'a slow drag leads the candle 3 tiles: ' + await wax(p));
+  for (let i = 1; i <= 8; i++) { await send('touchMove', x2, y1 + (y2 - y1) * i / 8); await p.waitForTimeout(35); } await p.waitForTimeout(200); await send('touchEnd'); ok(await wax(p) === 11, 'and around the corner: ' + await wax(p));
+  await p.keyboard.press('r'); await p.touchscreen.tap(...await at(2, 2)); ok(await wax(p) === 14, 'a tap on the next tile is a step');
+  await p.touchscreen.tap(...await at(5, 1)); ok(await wax(p) === 14, 'a tap further away does nothing');
+  await p.touchscreen.tap(...await at(2, 2)); ok(await wax(p) === 14, 'a tap on the candle does nothing');
+  await p.context().close();
+}
+
+// hints, skipping, and a save from build 1; no ads, so everything is free
+async function hints(browser) {
+  const old = JSON.stringify({ done: { 'first-steps': 5, 'mind-your-head': 3, 'slow-burn': 1 }, last: 'cold-water', sound: false, volume: 40, arrows: false });
+  const p = await page(browser, 'hints', { before: p => p.addInitScript(s => { if (!localStorage.length) localStorage.setItem('candlecrypt.melt.v1', s); }, old) });
+  ok((await store(p, 'flames'))['mind-your-head'] === 1 && await store(p, 'volume') === 40, 'a save from build 1 still loads');
+  await p.click('#tPlay'); ok((await text(p, '#lvname')) === 'Cold Water', 'and goes on where it stopped');
+  ok(await p.isHidden('#adsRow'), 'no test switch for players');
+  const l = LEVELS[2], from = await wax(p);
+  await p.click('#lamp'); ok((await text(p, '#hFree')) === 'Free hint', 'without ads a hint is just free'); ok(await p.isHidden('#hSkip'), 'no skipping yet');
+  await p.click('#hFree'); ok((await text(p, '#hint')) === 'Follow the light.', 'hint text');
+  await p.click('#lamp'); ok(await p.isDisabled('#hFree') && /0:(5\d|60)|1:00/.test(await text(p, '#hFree')), 'the next free hint has to wait'); await p.click('#hEmber'); ok(await store(p, 'embers') === 2, 'an ember is spent');
+  // walk into a lost position on purpose: a hint must lead back to one that can be won
+  const lost = (() => { const R = require('../js/rules.js'); let s = R.start(l), way = ''; for (const k of 'LULLDRRUD') { const n = R.step(l, s, ...R.DIRS[k]).state; if (!n || n.dead) continue; s = n; way += k; if (!Solve.way(l, s)) return way; } return way; })();
+  await keys(p, lost); await p.click('#lamp', { force: true }).catch(() => {}); if (await p.isHidden('#help')) await p.keyboard.press('h');
+  await p.click('#hEmber'); ok((await text(p, '#hint')).startsWith('That way was lost'), 'a hint leads out of a lost position (after ' + lost + ')');
+  ok(await p.evaluate(() => Store.get('embers')) === 1, 'the second ember is spent');
+  await p.keyboard.press('r');
+  // three failed tries open the skip button
+  for (let i = 0; i < 3; i++) { await keys(p, 'LL'); await p.keyboard.press('r'); }
+  await p.click('#lamp'); ok(await p.isVisible('#hSkip'), 'skip after three tries'); await p.click('#hSkip'); ok((await text(p, '#lvname')) === 'Shrink to Fit', 'skip opens the next level');
+  ok(from === l.wax && !((await store(p, 'flames'))['cold-water'] & 7), 'a skipped level gives no flame');
+  await p.keyboard.press('Escape'); await p.click('#sLevels'); ok(await p.locator('.lv:not([disabled])').count() === 4, 'four levels open');
+  await p.context().close();
+}
+
+// every hint on every level, from the start to the end, for each of the three flames
+async function guided(browser) {
+  const p = await page(browser, 'guided', { reducedMotion: 'reduce' }, '?unlock=all'); await p.evaluate(() => { Store.set('embers', 999); Store.set('sound', false); Store.set('music', false); }); await p.click('#tLevels');
+  let slow = 0;
+  for (const [i, l] of LEVELS.entries()) {
+    await p.click(`.lv >> nth=${i}`);
+    for (const want of [1, 2, 4]) {
+      const m = (await store(p, 'flames'))[l.id] || 0;
+      if ((want === 1 && m & 1) || (want === 2 && m & 2) || (want === 4 && (m & 4 || !(m & 2)))) continue;
+      for (let n = 0; n < 12 && await p.isHidden('#end'); n++) {
+        slow = Math.max(slow, await p.evaluate(() => { const t = performance.now(); document.querySelector('#lamp').click(); document.querySelector('#hEmber').click(); return performance.now() - t; }));
+        ok((await text(p, '#hint')) === 'Follow the light.', `${l.name}: following a hint must never lead into a lost position`);
+        const path = await p.evaluate(() => window.__guide()); await keys(p, path); await p.waitForTimeout(20); if (await p.evaluate(() => window.__won())) await ended(p);
       }
-      const h = document.querySelector('#hint'); if (h.scrollHeight > h.clientHeight + 1) e.push('hint text is cut');
-      if (document.scrollingElement.scrollHeight > innerHeight) e.push('the page scrolls');
-      const u = box('#undo'), s = box('#restart'), gap = Math.max(u.l - s.r, u.t - s.b, s.t - u.b);
-      const room = document.querySelector('#slot').getBoundingClientRect(), tile = Math.min(room.width / 5.4, room.height / 8.5);
-      if (tile < 24) e.push('tiles too small: ' + tile.toFixed(0)); if (gap < 24) e.push('restart too close to undo');
-      return { e, tile: Math.round(tile), gap: Math.round(gap) };
-    });
-    console.log((name + (arrows ? ' + arrows' : '')).padEnd(26), 'tile ' + r.tile + 'px', ' undo-restart gap ' + r.gap + 'px'); r.e.forEach(m => ok(false, name + (arrows ? ' + arrows' : '') + ': ' + m));
-    if (shots) await p.screenshot({ path: path.join(shots, name + (arrows ? '-arrows' : '-play') + '.png') });
+      ok(((await store(p, 'flames'))[l.id] & want) === want, `${l.name}: hints lead to flame ${want}`);
+      await p.keyboard.press('r').catch(() => {}); await p.evaluate(() => document.querySelector('#endB .btn') && !document.querySelector('#end').hidden && document.querySelector('#endB .btn').click());
+    }
+    await p.evaluate(() => document.querySelector('#sLevels').click());
   }
-  await ctx.close();
+  console.log('hints'.padEnd(30), 'slowest ' + slow.toFixed(0) + ' ms'); await p.context().close();
+}
+
+// the test ad: reward only after it was watched, breaks only between levels
+async function ads(browser) {
+  const p = await page(browser, 'ads', { reducedMotion: 'reduce' }, '?ads=test'); const watch = async () => { await p.waitForSelector('#fakead', { timeout: 1500 }); await p.waitForSelector('#fakead', { state: 'detached', timeout: 6000 }); };
+  await p.click('#tPlay'); await p.click('#lamp'); ok((await text(p, '#hFree')) === 'Watch an ad: free hint', 'the button says it is an ad');
+  await p.click('#hFree'); await p.waitForSelector('#fakead'); const w = await wax(p); await keys(p, 'RD'); ok(await wax(p) === w, 'nothing moves during an ad'); await watch(); ok((await text(p, '#hint')) === 'Follow the light.', 'the hint comes after the ad');
+  await keys(p, best(LEVELS[0]).ember.path); await ended(p); ok((await text(p, '#endX')) === 'Watch an ad: +1 ember', 'offer for the first ember');
+  const n = await store(p, 'embers'); await p.click('#endX .btn'); await watch(); ok(await store(p, 'embers') === n + 1, '+1 ember after the ad');
+  for (let i = 0; i < 5; i++) { await p.click('#endB .main'); ok(await p.locator('#fakead').count() === 0, 'no break this early'); await keys(p, best(LEVELS[i + 1]).quick.path); await ended(p); }
+  await p.evaluate(() => { const t = performance.now(); performance.now = () => t + 2e5; }); // more than three minutes later
+  await p.click('#endB .main'); await watch(); ok((await text(p, '#lvname')) === LEVELS[6].name, 'a break between levels, then the next level');
+  await p.evaluate(() => { const l = LEVELS[6]; Store.get('stats'); }); await p.keyboard.press('Escape'); await p.click('#sTitle'); await p.click('#tAwards');
+  await p.click('[aria-label="Blue flame, locked"]'); await p.click('#colourP .btn'); await watch(); ok(await p.locator('.swatch.on').getAttribute('aria-label') === 'Blue flame, locked' && await store(p, 'flame') === 'orange', 'a locked flame can be tried, but is not kept');
+  await p.context().close();
+}
+
+// a stand-in for the CrazyGames SDK, to check that we call it correctly
+async function crazy(browser) {
+  const sdk = `window.calls=[];const mem={};let mode='ok';window.CrazyGames={SDK:{environment:'crazygames',async init(){calls.push('init')},setMode(m){mode=m},
+    ad:{requestAd(t,c){calls.push('ad:'+t);setTimeout(()=>{if(mode==='fail')return c.adError({code:'unfilled'});c.adStarted();setTimeout(()=>c.adFinished(),60)},20)}},
+    game:{gameplayStart(){calls.push('start')},gameplayStop(){calls.push('stop')},happytime(){calls.push('happy')}},
+    data:{getItem:k=>k in mem?mem[k]:null,setItem(k,v){mem[k]=v;calls.push('save')},removeItem(k){delete mem[k]}}}};`;
+  const p = await page(browser, 'crazy', { before: (p, c) => c.route('https://sdk.crazygames.com/**', r => r.fulfill({ contentType: 'text/javascript', body: sdk })) }, '?ads=crazygames');
+  const calls = () => p.evaluate(() => calls.filter(c => c !== 'save').join(' '));
+  ok(await p.evaluate(() => getComputedStyle(document.querySelector('#tFull')).visibility) === 'hidden', 'no full screen button of our own on CrazyGames');
+  await p.click('#tPlay'); await p.waitForTimeout(80); ok((await calls()) === 'init start', 'gameplay starts: ' + await calls());
+  await p.click('#lamp'); await p.waitForTimeout(60); await p.evaluate(() => CrazyGames.SDK.setMode('fail')); await p.click('#hFree'); await p.waitForTimeout(150);
+  ok((await text(p, '#hint')) !== 'Follow the light.' && (await text(p, '#toast b')) === 'No ad right now', 'no ad, no reward');
+  await p.evaluate(() => CrazyGames.SDK.setMode('ok')); await p.click('#lamp'); await p.click('#hFree'); await p.waitForTimeout(250); ok((await text(p, '#hint')) === 'Follow the light.', 'reward after the ad');
+  ok((await calls()) === 'init start stop ad:rewarded start stop ad:rewarded start', 'gameplay stops for panels and ads: ' + await calls());
+  await keys(p, best(LEVELS[0]).quick.path); await ended(p); ok(await p.evaluate(() => JSON.parse(CrazyGames.SDK.data.getItem('candlecrypt.melt.v1')).flames['first-steps'] & 1) === 1, 'progress is saved with the platform'); ok(!await p.evaluate(() => localStorage.getItem('candlecrypt.melt.v1')), 'and only there');
+  await p.context().close();
+  // the platform does not answer: the game starts without ads
+  const q = await page(browser, 'blocked', { before: (p, c) => c.route('https://sdk.crazygames.com/**', r => r.fulfill({ contentType: 'text/javascript', body: '' })) }, '?ads=crazygames');
+  await q.click('#tPlay'); await q.click('#lamp'); ok((await text(q, '#hFree')) === 'Free hint', 'without the platform hints are free'); await q.context().close();
+}
+
+const SIZES = [['phone', 390, 844, true, { top: 59, bottom: 34 }], ['phone-side', 844, 390, true, { left: 59, right: 59, bottom: 21 }], ['small', 360, 560, true], ['small-side', 667, 320, true],
+  ['iphone-se', 320, 480, true], ['desktop', 1440, 900, false], ['portal', 907, 510, false], ['narrow', 430, 800, false], ['tablet', 820, 1180, true], ['tablet-side', 1180, 820, true]];
+async function layout(browser, name, width, height, touch, notch) {
+  const p = await page(browser, name, { viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: 2 }, '?unlock=all');
+  if (notch) { const c = await p.context().newCDPSession(p); await c.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: 0, right: 0, bottom: 0, ...notch } }).catch(e => ok(false, 'notch: ' + e.message)); await p.waitForTimeout(100); }
+  const safe = { top: 0, left: 0, right: 0, bottom: 0, ...notch }, shot = async n => { if (shots) await p.screenshot({ path: path.join(shots, `${name}-${n}.png`) }); };
+  // nothing leaves the safe part of the display, nothing overlaps, no text is cut
+  const look = (what, list, inside) => p.evaluate(([list, inside, safe]) => {
+    const box = q => [...document.querySelectorAll(q)].map(e => { const b = e.getBoundingClientRect(); return b.width && getComputedStyle(e).visibility !== 'hidden' ? { q, l: b.left, t: b.top, r: b.right, b: b.bottom } : null; }).filter(Boolean), e = [];
+    const all = list.flatMap(box);
+    for (const [i, a] of all.entries()) {
+      if (a.l < safe.left - .5 || a.t < safe.top - .5 || a.r > innerWidth - safe.right + .5 || a.b > innerHeight - safe.bottom + .5) e.push(a.q + ' leaves the display');
+      if (!inside) for (const b of all.slice(i + 1)) if (a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1) e.push(a.q + ' overlaps ' + b.q);
+    }
+    if (document.scrollingElement.scrollHeight > innerHeight || document.scrollingElement.scrollWidth > innerWidth) e.push('the page scrolls');
+    for (const b of document.querySelectorAll('.btn:not(#lamp),#hint,#lname')) if (b.offsetParent && (b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 2)) e.push('text is cut in ' + (b.id || b.textContent));
+    return [...new Set(e)];
+  }, [list, inside, safe]).then(e => e.forEach(m => ok(false, `${name} ${what}: ${m}`)));
+
+  await look('title', ['#title h1', '.stack .btn', '#tSettings', '#tFull', '.ver']); await shot('title');
+  await p.click('#tLevels'); await look('levels', ['#levels header', '.chap:first-child .btn']); await shot('levels'); await p.click('#levels .back');
+  await p.click('#tAwards'); await look('awards', ['#awards header', '.swatch']); await shot('awards'); await p.click('#awards .back');
+  // the longest name and the longest hint text are the hard cases
+  const long = f => LEVELS.reduce((a, l, i) => f(l) > f(LEVELS[a]) ? i : a, 0), tries = [...new Set([long(l => l.name.length), long(l => l.hint.length), long(l => l.map.length * 100 + l.hint.length)])];
+  const PLAY = ['#menu', '#full', '#lname', '#meter', '#slot', '#hint', '#lamp', '#undo', '#restart', '#pad'];
+  for (const arrows of [false, true]) {
+    await p.evaluate(a => { document.body.classList.toggle('arrows', a); document.body.classList.add('clock'); }, arrows); let tile = 999;
+    for (const i of tries) {
+      await p.evaluate(() => document.querySelector('#tLevels').click()); await p.click(`.lv >> nth=${i}`); await p.keyboard.press(KEY[Solve.all(LEVELS[i]).list[0].path[0]]); await p.waitForTimeout(60);
+      await look(`level ${i + 1}${arrows ? ' + arrows' : ''}`, PLAY);
+      tile = Math.min(tile, await p.evaluate(i => { const s = document.querySelector('#slot').getBoundingClientRect(), a = Draw.tileAt(LEVELS[i], s, 0, 0), b = Draw.tileAt(LEVELS[i], s, 1, 0); return 1 / (b[0] - a[0]); }, i));
+    }
+    const gap = await p.evaluate(() => { const [u, s, l] = ['undo', 'restart', 'lamp'].map(i => document.getElementById(i).getBoundingClientRect()), d = (a, b) => Math.max(b.left - a.right, a.left - b.right, b.top - a.bottom, a.top - b.bottom); return [d(u, s), d(u, l)]; });
+    if (tile < (arrows ? 20 : 25)) ok(false, name + ': tiles too small'); if (gap[0] < 24) ok(false, name + ': restart too close to undo'); if (gap[1] < 8) ok(false, name + ': lamp too close to undo');
+    console.log((name + (arrows ? ' + arrows' : '')).padEnd(30), 'tile ' + tile.toFixed(0) + 'px', ' undo to restart ' + gap[0].toFixed(0) + 'px, to lamp ' + gap[1].toFixed(0) + 'px'); await shot(arrows ? 'arrows' : 'play');
+  }
+  // panels: they may scroll inside, but must stay on the display
+  await p.evaluate(() => { document.body.classList.remove('arrows'); }); await p.click('#menu'); await look('settings', ['#sheet .box'], true); await shot('settings'); await p.click('#sClose');
+  await p.click('#lamp'); await look('hint panel', ['#help .box'], true); await shot('help'); await p.click('#hClose');
+  await p.evaluate(() => document.querySelector('#tLevels').click()); await p.click('.lv >> nth=39'); await p.waitForTimeout(700); await shot('last');
+  await keys(p, best(LEVELS[39]).ember.path); await ended(p); await p.waitForTimeout(700); await look('end panel', ['#end .box'], true); await shot('end');
+  await p.context().close();
 }
 
 (async () => {
-  const b = await chromium.launch();
-  await Promise.all([progress(b), controls(b), layout(b, 'phone', 390, 844, true), layout(b, 'phone-side', 844, 390, true), layout(b, 'small', 360, 560, true),
-    layout(b, 'small-side', 667, 320, true), layout(b, 'desktop', 1440, 900, false), layout(b, 'tablet', 820, 1180, true)]);
-  await b.close(); console.log(bad ? 'FAILED: ' + bad : 'ALL PASSED'); process.exit(bad ? 1 : 0);
+  await new Promise(r => server.listen(0, '127.0.0.1', r)); URL = `http://127.0.0.1:${server.address().port}/`;
+  // the parts do not depend on each other: as many at a time as there are processors, the long ones first
+  const parts = [['guided', guided], ['ads', ads], ...SIZES.map(s => [s[0], b => layout(b, ...s)]), ['progress', progress], ['touch', touch], ['controls', controls], ['crazy', crazy], ['hints', hints]];
+  const only = process.env.ONLY && process.env.ONLY.split(','), todo = parts.filter(([n]) => !only || only.includes(n));
+  await Promise.all(Array.from({ length: Math.min(6, os.cpus().length) }, async () => {
+    const b = await chromium.launch();
+    for (let t; (t = todo.shift());) await t[1](b).catch(e => ok(false, t[0] + ' stopped: ' + e.message.split('\n')[0]));
+    await b.close();
+  }));
+  server.close(); console.log(bad ? 'FAILED: ' + bad : 'ALL PASSED'); process.exit(bad ? 1 : 0);
 })();
