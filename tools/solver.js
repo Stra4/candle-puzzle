@@ -1,70 +1,104 @@
 #!/usr/bin/env node
-/* Candle Crypt: Melt — level checker.
-   node tools/solver.js            check every level (exit code 1 if one fails)
-   node tools/solver.js cold-drop  one level, with every solution (max 40) written out as moves
-   It walks EVERY possible path with the real rules from js/rules.js, so the counts are exact. */
-const Rules = require('../js/rules.js');
+/* Candle Crypt: Melt — © 2026 Zengrove Games. All rights reserved.
+   Checks every level. No level goes in without passing.
 
-function solve(level) {
-  const out = { solutions: [], dead: 0, stuck: 0, luck: 0 };
-  // luck: the chance that random legal moves win. A rough measure of how forgiving the level is.
-  (function walk(s, path, used, chance) {
-    const next = [];
-    for (const [k, d] of Object.entries(Rules.DIRS)) {
-      const r = Rules.step(level, s, d[0], d[1]);
-      if (r.state) next.push([k, r.state]);
-    }
-    if (!next.length) { out.stuck++; return; }
-    for (const [k, n] of next) {
-      const p = chance / next.length, c = Rules.cell(level, n.x, n.y);
-      if (n.dead) { out.dead++; continue; }
-      if (n.win) { out.solutions.push({ path: path + k, wax: n.wax, used }); out.luck += p; continue; }
-      walk(n, path + k, 'odvLG'.includes(c) ? used + (n.event === 'short' ? '(L)' : c) : used, p);
-    }
-  })(Rules.start(level), '', '', 1);
-  out.solutions.sort((a, b) => a.path.length - b.path.length || b.wax - a.wax);
-  return out;
-}
+     node tools/solver.js            table of all levels, then the verdict
+     node tools/solver.js too-tall   every solution of one level
+     node tools/solver.js --md       the table for CLAUDE.md
+     node tools/solver.js --plain    counts the solutions again without any shortcut (slower)
 
-function problems(level, r) {
-  const bad = [], all = level.map.join(''), count = c => all.split(c).length - 1, w = level.map[0].length;
-  if (count('@') !== 1) bad.push('needs exactly one start');
-  if (count('E') !== 1) bad.push('needs exactly one exit');
-  if (/[^#.@EodvLG]/.test(all)) bad.push('unknown letter in the map');
-  if (level.map.some(row => row.length !== w)) bad.push('rows have different widths');
-  if (level.map.some((row, y) => row[0] !== '#' || row[w - 1] !== '#' || ((y === 0 || y === level.map.length - 1) && /[^#]/.test(row)))) bad.push('the border is not all wall');
-  if (w > 7 || level.map.length > 10) bad.push('bigger than 7x10, too small to read on a phone');
-  if (!(level.wax >= 1 && level.wax <= Rules.MAX)) bad.push('start wax out of range');
-  level.map.forEach((row, y) => [...row].forEach((c, x) => {
-    if ('vG'.includes(c) && (row[x - 1] !== '#' || row[x + 1] !== '#')) bad.push('a hole or gate needs wall left and right (it is drawn facing up/down)');
+   It uses the same js/rules.js as the game, and js/solve.js, which the game uses for hints.
+   "Effort" is how many steps a player who tries things at random, but sees at once when
+   a position is lost, needs on average before the first solution. It is our difficulty number. */
+const R = require('../js/rules.js');
+const Solve = require('../js/solve.js');
+const { LEVELS, CHAPTERS } = require('../js/levels.js');
+
+// how many solutions a level may have, by chapter: many at first, few at the end
+const BAND = [[3, 9], [3, 9], [3, 9], [3, 7], [2, 5]];
+
+function lint(l) {
+  const bad = [], m = l.map, h = m.length, flat = m.join(''), count = c => flat.split(c).length - 1;
+  const at = (x, y) => (m[y] || '')[x] || '#', wall = (x, y) => at(x, y) === '#';
+  if (/[^#.@EodvLGtb*]/.test(flat)) bad.push('unknown letter');
+  if (m.some(r => r.length !== 7) || h > 10) bad.push('size over 7x10');
+  if (m.some((r, y) => r[0] !== '#' || r[6] !== '#' || ((!y || y === h - 1) && r !== '#######'))) bad.push('open border');
+  if (count('@') !== 1 || count('E') !== 1) bad.push('needs one start and one exit');
+  if (count('*') !== 1) bad.push('needs one ember');
+  if (count('G') && !count('L')) bad.push('gate without chain');
+  m.forEach((r, y) => [...r].forEach((c, x) => {
+    if (c !== 'v' && c !== 'G') return;
+    const across = wall(x - 1, y) && wall(x + 1, y) && !wall(x, y - 1) && !wall(x, y + 1);
+    const along = wall(x, y - 1) && wall(x, y + 1) && !wall(x - 1, y) && !wall(x + 1, y);
+    if (!across && !along) bad.push('a hole or gate needs a wall on both sides');
   }));
-  if (count('G') && !count('L')) bad.push('gate without a chain');
-  if (!r.solutions.length) bad.push('CANNOT BE SOLVED');
-  if (level.easy) {
-    if (r.solutions.length < 2) bad.push('easy level with only one solution');
-    if (r.solutions.some(s => s.wax < 2) || !r.solutions.some(s => s.wax >= 3)) bad.push('easy level without wax to spare');
-  }
+  if (!l.hint || !l.name) bad.push('needs a name and a hint');
   return bad;
 }
 
-module.exports = { solve, problems };
-
-if (require.main === module) {
-  const LEVELS = require('../js/levels.js'), only = process.argv[2];
-  const range = a => { const lo = Math.min(...a), hi = Math.max(...a); return lo === hi ? '' + lo : lo + '-' + hi; };
-  let failed = 0;
-  if (new Set(LEVELS.map(l => l.id)).size !== LEVELS.length) { console.log('FAIL: two levels share an id'); failed++; }
-  if (only && !LEVELS.some(l => l.id === only)) { console.log('No level with id ' + only); process.exit(1); }
-  console.log(' #  level             start  solutions  steps   wax left  luck     dead ends');
-  LEVELS.forEach((l, i) => {
-    if (only && l.id !== only) return;
-    const r = solve(l), bad = problems(l, r), S = r.solutions;
-    console.log([String(i + 1).padStart(2), (l.name + (l.easy ? ' *' : '')).padEnd(17), String(l.wax).padEnd(6), String(S.length).padEnd(10),
-      (S.length ? range(S.map(s => s.path.length)) : '-').padEnd(7), (S.length ? range(S.map(s => s.wax)) : '-').padEnd(9),
-      ((r.luck * 100).toFixed(2) + '%').padEnd(8), r.dead + r.stuck].join('  ').replace(/^(..  .{17})  /, '$1 '));
-    for (const b of bad) { console.log('    FAIL: ' + b); failed++; }
-    if (only) S.slice(0, 40).forEach(s => console.log('    ' + s.path + '  wax ' + s.wax + '  uses ' + (s.used || '-')));
-  });
-  console.log(failed ? '\nFAILED: ' + failed : '\nALL LEVELS PASSED   (* = easy: more than one solution, wax to spare)');
-  process.exit(failed ? 1 : 0);
+// plays a solution step by step with the real rules
+function replay(l, s) {
+  let st = R.start(l);
+  for (const k of s.path) { const r = R.step(l, st, ...R.DIRS[k]); if (!r.state) return false; st = r.state; }
+  return !!st.win && st.wax === s.wax && st.steps === s.steps && st.ember === s.ember;
 }
+
+// the same count with no shortcuts at all
+function plain(l) {
+  let wins = 0;
+  (function go(s) {
+    for (const d of Object.values(R.DIRS)) { const n = R.step(l, s, d[0], d[1]).state; if (!n || n.dead) continue; if (n.win) wins++; else go(n); }
+  })(R.start(l));
+  return wins;
+}
+
+function check(l) {
+  const bad = lint(l), r = Solve.all(l), out = { l, r, bad };
+  if (!r.wins) { bad.push('NO SOLUTION'); return out; }
+  const steps = r.list.map(s => s.steps), left = r.list.map(s => s.wax), [lo, hi] = BAND[l.chapter];
+  Object.assign(out, { steps, left, embers: r.list.filter(s => s.ember).length });
+  if (!r.full) bad.push('too many positions');
+  if (r.size > 3000) bad.push('too big for hints on a phone');
+  if (!r.list.every(s => replay(l, s))) bad.push('a solution does not play back');
+  if (r.wins < lo || r.wins > hi) bad.push(`${r.wins} solutions, chapter ${l.chapter + 1} wants ${lo}-${hi}`);
+  if (Math.min(...steps) !== l.par) bad.push(`par is ${l.par}, fewest steps ${Math.min(...steps)}`);
+  if (!out.embers) bad.push('no solution takes the ember');
+  if (l.easy && (Math.min(...left) < 2 || r.wins < 2)) bad.push('easy level without wax to spare');
+  return out;
+}
+
+const range = a => { const lo = Math.min(...a), hi = Math.max(...a); return lo === hi ? '' + lo : lo + '-' + hi; };
+const args = process.argv.slice(2), one = LEVELS.find(l => l.id === args[0]);
+
+if (one) {
+  const { r, bad } = check(one);
+  console.log(`${one.name}, wax ${one.wax}\n${one.map.join('\n')}`);
+  for (const s of r.list) console.log(`${s.path.padEnd(32)} ${s.steps} steps, ${s.wax} wax left${s.ember ? ', with the ember' : ''}`);
+  console.log(bad.length ? 'FAILED: ' + bad.join(', ') : 'PASSED');
+  process.exit(bad.length ? 1 : 0);
+}
+
+const rows = LEVELS.map(check), ids = new Set(), names = new Set();
+for (const o of rows) {
+  if (ids.has(o.l.id)) o.bad.push('id used twice'); ids.add(o.l.id);
+  if (names.has(o.l.name)) o.bad.push('name used twice'); names.add(o.l.name);
+}
+// a chapter may start easy again, but inside it the effort must not drop by much
+for (let i = 1; i < rows.length; i++) {
+  const a = rows[i - 1], b = rows[i];
+  if (a.l.chapter === b.l.chapter && b.r.effort < a.r.effort * .55) b.bad.push('much easier than the level before it');
+}
+if (args.includes('--plain')) for (const o of rows) { const n = plain(o.l); if (n !== o.r.wins) o.bad.push(`plain count says ${n}`); }
+
+const md = args.includes('--md');
+if (md) console.log('| # | Πίστα | Αρχή | Λύσεις | Βήματα | Κερί στο τέλος | Δυσκολία |\n|---|---|---|---|---|---|---|');
+rows.forEach((o, i) => {
+  const { l, r, bad } = o;
+  if (md) return console.log(`| ${i + 1} | ${l.name} | ${l.wax} | ${r.wins} | ${range(o.steps)} | ${range(o.left)} | ${Math.round(r.effort)} |`);
+  if (i % 8 === 0) console.log(`\n${CHAPTERS[l.chapter].name}\n` + ' #  level                  start  solutions  steps  wax left  with ember  effort');
+  console.log([String(i + 1).padStart(2) + '  ' + l.name.padEnd(22), String(l.wax).padStart(5), String(r.wins).padStart(9),
+    (o.steps ? range(o.steps) : '-').padStart(7), (o.left ? range(o.left) : '-').padStart(8), String(o.embers || 0).padStart(10), r.effort.toFixed(0).padStart(9)].join(' ') + (bad.length ? '   FAILED: ' + bad.join(', ') : ''));
+});
+const failed = rows.filter(o => o.bad.length);
+if (!md) console.log(failed.length ? `\n${failed.length} LEVELS FAILED` : `\nALL ${rows.length} LEVELS PASSED`);
+process.exit(failed.length ? 1 : 0);
