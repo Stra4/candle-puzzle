@@ -72,6 +72,11 @@ async function controls(browser) {
   await p.click('#restart'); await p.click('[data-d=R]'); ok(await wax(p) === 7, 'on-screen arrow');
   await p.reload(); ok(await p.evaluate(() => document.body.classList.contains('arrows') && document.body.classList.contains('clock') && !Store.get('sound') && !Store.get('music')), 'settings are kept');
   await p.click('#tSettings'); await p.click('#sErase'); await p.click('#sErase'); await p.waitForFunction(() => typeof Store !== 'undefined' && !Store.get('last') && document.body.dataset.screen === 'title'); ok(!Object.keys(await store(p, 'flames')).length && await store(p, 'sound'), 'erase progress');
+  // the links of the level book open a level, but only where every level is open
+  for (const [query, want] of [['?unlock=all#level-24', 'play'], ['#level-24', 'title']]) {
+    await p.goto('about:blank'); await p.goto(URL + query); await p.waitForFunction(() => document.querySelector('#version').textContent);
+    ok(await p.waitForFunction(w => document.body.dataset.screen === w, want, { timeout: 2000 }).catch(() => 0), query + ' should show: ' + want);
+  }
   await p.context().close();
 }
 

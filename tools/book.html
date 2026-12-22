@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="el"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Βιβλίο πιστών</title>
+<!-- Candle Crypt: Melt — © 2026 Zengrove Games. All rights reserved.
+     Every level drawn by the game itself, its numbers and solutions, and a place for notes. For us, not for players.
+     It uses the files in js/, so it is always up to date: open tools/book.html through a local web server. -->
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@700&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#f5ead8;--dim:#cbb9b8;--amber:#ffb12e;--night:#150c18;--line:#6a5060}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{scroll-padding-top:12px}
+body{margin:0;background:var(--night);color:var(--ink);font:17px/1.5 "Alegreya Sans","Segoe UI",Roboto,sans-serif;overflow-x:clip}
+h1,h2,h3,b,.sc{font-family:"Alegreya SC",Georgia,serif;font-weight:700;font-variant-numeric:lining-nums;line-height:1.1;margin:0}
+h1{font-size:clamp(38px,7vw,56px);color:var(--amber)}
+h2{font-size:clamp(28px,4.4vw,38px);color:var(--amber)}
+p{margin:0;max-width:62ch}
+a{color:inherit;text-decoration:none}
+.band{padding:clamp(28px,4vw,56px) max(16px,calc((100vw - 1240px)/2),4vw)}
+.top{padding-bottom:22px}.top p{margin-top:10px;font-size:clamp(17px,2vw,20px)}
+.cap{padding-top:14px;padding-bottom:30px;color:var(--dim);font-size:16px}
+:focus-visible{outline:3px solid var(--amber);outline-offset:3px;border-radius:6px}
+
+/* one candle per level */
+#curve{margin:0;display:flex;height:clamp(290px,46vh,430px);border-bottom:12px solid #2b1c2c}
+#curve section{flex:1;display:flex;flex-direction:column}
+#curve h3{height:62px;padding:12px 4px 0;font-size:clamp(14px,2vw,21px);text-align:center}
+#curve h3 a:hover{color:var(--amber)}
+#curve div{flex:1;display:flex;align-items:flex-end;justify-content:center;gap:clamp(1px,.45vw,7px);padding:40px clamp(2px,1vw,16px) 0}
+#curve div a{flex:1;max-width:20px;height:100%;display:flex;align-items:flex-end;position:relative;border-radius:4px}
+#curve i{position:relative;width:100%;border-radius:4px 4px 0 0;background:linear-gradient(90deg,#fffaf0 0 18%,#f3e6cc 18% 62%,#dcc8a4 62%)}
+#curve i::before{content:"";position:absolute;left:50%;bottom:calc(100% + 1px);width:min(92%,11px);aspect-ratio:11/18;transform:translateX(-50%);border-radius:50% 50% 50% 50%/68% 68% 32% 32%;background:radial-gradient(ellipse 45% 38% at 50% 70%,#ffe9a0 60%,#ff8a1f 100%);box-shadow:0 0 14px 2px rgba(255,150,50,.45)}
+#curve b{font-style:normal;position:absolute;bottom:calc(100% + 22px);right:0;font-size:16px;white-space:nowrap}
+#curve div a:hover i,#curve div a:focus-visible i{background:var(--amber)}
+.c0{background:hsl(285 24% 17%)}.c1{background:hsl(34 36% 16%)}.c2{background:hsl(203 40% 17%)}.c3{background:hsl(354 42% 17%)}.c4{background:hsl(20 60% 18%)}
+.band.c0{background:hsl(285 24% 11%)}.band.c1{background:hsl(34 32% 10%)}.band.c2{background:hsl(203 40% 10%)}.band.c3{background:hsl(354 42% 10%)}.band.c4{background:hsl(20 56% 10%)}
+
+/* the rooms */
+.rooms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 14px;margin-top:22px}
+@media(min-width:600px){.rooms{grid-template-columns:repeat(4,minmax(0,1fr));gap:32px clamp(14px,2vw,26px)}}
+.band>p{margin-top:8px;font-size:18px}
+.room{display:block}
+.room canvas{display:block;width:100%;aspect-ratio:300/384;border-radius:8px;background:rgba(0,0,0,.3)}
+.room:hover canvas{outline:3px solid var(--amber)}
+.room b{display:block;font-size:20px;margin-top:10px}
+.room span{display:block;color:var(--dim);font-size:16px;line-height:1.35}
+.room .from{color:var(--amber)}
+.room .mine{color:#1d0f05;background:var(--amber);border-radius:6px;padding:3px 8px;margin-top:6px;font-weight:500;width:fit-content;max-width:100%}
+
+/* one level, large */
+dialog{color:inherit;background:#1d1220;border:1px solid var(--line);border-radius:14px;padding:0;width:min(1060px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 24px);overflow:auto}
+dialog::backdrop{background:rgba(8,4,10,.82)}
+#head{display:flex;align-items:center;gap:8px;padding:10px 12px;position:sticky;top:0;background:#1d1220;z-index:3}
+#head h2{flex:1;font-size:clamp(22px,4vw,32px)}
+.btn{font:500 17px/1.2 "Alegreya Sans","Segoe UI",sans-serif;color:var(--ink);background:#33223a;border:1px solid var(--line);border-radius:10px;min-height:46px;min-width:46px;padding:8px 14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn:hover{border-color:var(--amber)}.btn:disabled{opacity:.4;cursor:default}
+.btn.main{background:var(--amber);border-color:var(--amber);color:#1d0f05;font-weight:700}
+.btn[aria-pressed=true]{background:var(--amber);border-color:var(--amber);color:#1d0f05;font-weight:700}
+.btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.btn svg .f{fill:currentColor;stroke:none}
+#one{display:grid;gap:0 24px;padding:0 12px 16px}
+#pic{height:min(46dvh,118vw)}
+#cv{display:block;width:100%;height:100%;border-radius:8px}
+#work{position:absolute;left:-9999px;top:0;width:300px;height:384px}
+@media(min-width:820px){#one{grid-template-columns:minmax(0,45fr) minmax(0,55fr)}#scrub{margin-top:0}#pic{height:min(76dvh,620px);position:sticky;top:70px}}
+#facts{display:flex;flex-wrap:wrap;gap:6px 24px;margin:16px 0 12px}
+#facts div{display:flex;flex-direction:column-reverse}
+#facts dt{color:var(--dim);font-size:15px}#facts dd{margin:0;font-size:28px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+select,textarea{font:16px/1.4 "Alegreya Sans","Segoe UI",sans-serif;color:var(--ink);background:#120a15;border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+select{min-height:46px}label{display:block;font-weight:500;margin:0 0 5px}
+#scrub{position:relative;height:112px;margin:12px 0 8px;background:#120a15;border-radius:8px;overflow:hidden}
+#scrub u{position:absolute;left:0;right:0;border-top:1px dashed #7d6678;text-decoration:none}
+#scrub em{position:absolute;right:6px;font-style:normal;font-size:13px;color:var(--dim);z-index:1;pointer-events:none;background:#120a15cc;padding:0 4px;border-radius:4px}
+#bars{position:absolute;inset:0 70px 0 0;display:flex;align-items:flex-end;gap:2px;padding:0 4px}
+#bars i{flex:1;background:#6d5c57;border-radius:3px 3px 0 0}#bars i.past{background:#e6d5b2}#bars i.now{background:var(--amber)}
+#pos{position:absolute;inset:0 70px 0 0;width:calc(100% - 70px);height:100%;margin:0;opacity:0;cursor:pointer}
+#scrub:focus-within{outline:3px solid var(--amber);outline-offset:2px}
+#at{min-height:3em}#rate{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-width:480px}#rate .btn{padding:6px;font-size:16px;font-weight:500}
+.quote{margin:14px 0;color:var(--dim)}.quote q{color:var(--ink)}
+hr{border:0;border-top:1px solid var(--line);margin:16px 0}
+#saved{color:var(--dim);font-size:15px;min-height:1.5em;margin-top:4px}
+
+/* notes */
+#notes ul{list-style:none;padding:0;margin:20px 0;display:grid;gap:14px 26px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+#notes li a{display:block;border-top:2px solid var(--line);padding-top:10px}#notes li a:hover{border-color:var(--amber)}
+#notes b{font-size:20px}#notes li span{color:var(--amber);font-weight:500}#notes li p{white-space:pre-line;overflow-wrap:anywhere}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+
+<header class="band top">
+  <h1>Βιβλίο πιστών</h1>
+  <p>Οι 40 πίστες του Candle Crypt: Melt, όπως φαίνονται στο παιχνίδι. Πάτα μία για να δεις τις λύσεις της να παίζουν και να γράψεις τι να αλλάξει.</p>
+</header>
+<figure id="curve"></figure>
+<p class="band cap">Κάθε κερί είναι μία πίστα και το ύψος του η δυσκολία της: πόσα βήματα δοκιμάζει κατά μέσο όρο κάποιος που ψάχνει στην τύχη, μέχρι να βρει την πρώτη λύση.</p>
+<main id="book"></main>
+<section class="band" id="notes">
+  <h2>Οι σημειώσεις σου</h2>
+  <p id="notesP"></p>
+  <ul id="list"></ul>
+  <div class="row"><button class="btn main" id="copy">Αντιγραφή όλων</button><span id="copied" aria-live="polite"></span></div>
+</section>
+
+<dialog id="d" aria-labelledby="dn">
+  <div id="head">
+    <button class="btn" id="prev" aria-label="Προηγούμενη πίστα"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h2 id="dn"></h2>
+    <button class="btn" id="next" aria-label="Επόμενη πίστα"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+    <button class="btn" id="shut" aria-label="Κλείσιμο"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div id="one">
+    <div id="pic"></div>
+    <div>
+      <div id="scrub">
+        <u style="bottom:34.4%"></u><u style="bottom:65.6%"></u>
+        <em style="bottom:8%">Short</em><em style="bottom:41%">Medium</em><em style="bottom:74%">Tall</em>
+        <div id="bars"></div><input type="range" id="pos" min="0" value="0" step="1" aria-label="Βήμα της λύσης">
+      </div>
+      <p id="at"></p>
+      <div class="row">
+        <button class="btn main" id="run"></button>
+        <button class="btn" id="back1" aria-label="Ένα βήμα πίσω"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button class="btn" id="fwd1" aria-label="Ένα βήμα μπροστά"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+        <a class="btn" id="play" target="_blank" rel="noopener">Παίξ' την στο παιχνίδι</a>
+      </div>
+      <label for="sol">Λύση</label>
+      <select id="sol"></select>
+      <dl id="facts"></dl>
+      <p class="quote">Κείμενο στο παιχνίδι: <q id="hint"></q></p>
+      <hr>
+      <label id="rateL">Πώς σου φάνηκε;</label>
+      <div class="row" id="rate" role="group" aria-labelledby="rateL"></div>
+      <label for="note">Τι να αλλάξει;</label>
+      <textarea id="note" rows="3"></textarea>
+      <p id="saved" aria-live="polite"></p>
+    </div>
+  </div>
+</dialog>
+<div id="work" aria-hidden="true"><canvas id="cv"></canvas></div>
+
+<script src="../js/rules.js"></script>
+<script src="../js/solve.js"></script>
+<script src="../js/levels.js"></script>
+<script src="../js/render.js"></script>
+<script>
+{
+  const GAME = '../index.html?unlock=all'; // where "play it" goes; #level-N is added
+  const $ = i => document.getElementById(i), el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
+  const ABOUT = [
+    'Κίνηση, κομμάτι κερί, τρύπα και σταγόνα. Κάθε στοιχείο έρχεται πρώτα μόνο του, σε εύκολη πίστα.',
+    'Νέο στοιχείο: η αλυσίδα που ανοίγει το κάγκελο.',
+    'Νέο στοιχείο: ο πυρσός. Τον ανάβει μόνο κερί στο «Medium», και η σκάλα ανοίγει όταν ανάψουν όλοι.',
+    'Νέο στοιχείο: το μαγκάλι. Λιώνει μία φορά όλο το κερί που άφησες πίσω σου.',
+    'Τίποτα νέο, όλα μαζί.'
+  ];
+  const FROM = {
+    'first-steps': 'Draft 1, ίδια', 'too-tall': 'Draft 2, με μία σταγόνα παραπάνω', 'rekindled': 'Draft 4, ίδια',
+    'reach-and-crawl': 'Draft 3, με ένα κομμάτι κερί και μία σταγόνα παραπάνω',
+    'mind-your-head': 'Από το build 1', 'cold-water': 'Από το build 1', 'the-chain': 'Από το build 1'
+  };
+  const RATES = { easy: 'Πολύ εύκολη', good: 'Σωστή', hard: 'Πολύ δύσκολη' };
+  const range = a => { const lo = Math.min(...a), hi = Math.max(...a); return lo === hi ? '' + lo : lo + '-' + hi; };
+  const info = LEVELS.map(l => { const r = Solve.all(l); return { list: r.list, hard: Math.round(r.effort) }; });
+  const top = Math.max(...info.map(o => o.hard)), calm = Draw.calm;
+
+  /* ---- the row of candles ---- */
+  CHAPTERS.forEach((c, ci) => {
+    const at = LEVELS.indexOf(c.levels[0]), all = c.levels.map((l, i) => info[at + i].hard), hi = all.lastIndexOf(Math.max(...all)); // only the hardest gets its number
+    const row = el('div'), link = el('a', '', c.name); link.href = '#chapter-' + (ci + 1);
+    c.levels.forEach((l, i) => {
+      const n = info[at + i].hard, bar = el('i'), a = el('a', '', bar);
+      bar.style.height = n / top * 100 + '%'; if (i === hi) bar.append(el('b', '', '' + n));
+      a.href = '#level-' + (at + i + 1); a.title = `${at + i + 1}. ${l.name}: ${n}`; a.setAttribute('aria-label', a.title); row.append(a);
+    });
+    $('curve').append(el('section', 'c' + ci, el('h3', '', link), row));
+  });
+
+  /* ---- the rooms ---- */
+  const cards = [];
+  CHAPTERS.forEach((c, ci) => {
+    const rooms = el('div', 'rooms');
+    c.levels.forEach(l => {
+      const i = cards.length, o = info[i], pic = el('canvas'), a = el('a', 'room', pic, el('b', '', `${i + 1}. ${l.name}`), el('span', '', `${o.list.length} λύσεις, δυσκολία ${o.hard}`));
+      pic.setAttribute('aria-hidden', 'true'); a.href = '#level-' + (i + 1);
+      if (FROM[l.id]) a.append(el('span', 'from', FROM[l.id]));
+      const mine = el('span', 'mine'); mine.hidden = true; a.append(mine);
+      cards.push({ a, pic, mine }); rooms.append(a);
+    });
+    const s = el('section', 'band c' + ci, el('h2', '', c.name), el('p', '', ABOUT[ci]), rooms); s.id = 'chapter-' + (ci + 1); $('book').append(s);
+  });
+  const slot = () => { const w = $('cv').clientWidth, h = $('cv').clientHeight; return { left: 0, top: h * .055, width: w, height: h * .925 }; };
+  const still = (l, s) => ({ px: s.x, py: s.y, wax: s.wax, face: [0, 1], shake: 0, parts: [], gate: s.open ? 1 : 0, lid: s.torches ? 1 : 0 });
+  function draw(i) { // one room per frame, so a slow phone can scroll meanwhile
+    if (i >= LEVELS.length) return;
+    if (!$('d').open) { // the big view is using the canvas
+      const l = LEVELS[i], s = Rules.start(l), cv = $('cv'), { pic } = cards[i];
+      Draw.resize(); Draw.room(l, s, slot(), still(l, s), 1.3);
+      pic.width = cv.width; pic.height = cv.height; pic.getContext('2d').drawImage(cv, 0, 0); i++;
+    }
+    requestAnimationFrame(() => draw(i));
+  }
+
+  /* ---- one level, with its solutions ---- */
+  let cur = -1, states = [], t = 0, running = false, was = 0;
+  const SVG = { go: '<svg viewBox="0 0 24 24"><path class="f" d="M7 4l13 8-13 8z"/></svg>', wait: '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>' };
+  const tile = (l, s) => l.map[s.y][s.x], HEIGHT = ['Short', 'Medium', 'Tall'];
+  function what(l, a, b) {
+    switch (b.event) {
+      case 'lump': return `+${b.wax - a.wax + 1} κερί`;
+      case 'drip': return 'σταγόνα, −4 κερί';
+      case 'ember': return 'παίρνει το ember';
+      case 'chain': return 'τραβάει την αλυσίδα και το κάγκελο ανοίγει';
+      case 'short': return 'δεν φτάνει την αλυσίδα';
+      case 'torch': return b.torches ? 'ανάβει πυρσό' : 'ανάβει τον τελευταίο πυρσό και η σκάλα ανοίγει';
+      case 'unlit': return 'περνάει από πυρσό χωρίς να τον ανάψει';
+      case 'brazier': return 'το μαγκάλι λιώνει το κερί που άφησε πίσω του';
+      case 'win': return `φτάνει στη σκάλα και του μένει ${b.wax} κερί`;
+    }
+    return { v: 'περνάει από την τρύπα', G: 'περνάει το κάγκελο' }[tile(l, b)] || '';
+  }
+  function pick(k) {
+    const l = LEVELS[cur]; states = [Rules.start(l)];
+    for (const key of info[cur].list[k].path) states.push(Rules.step(l, states[states.length - 1], ...Rules.DIRS[key]).state);
+    $('bars').replaceChildren(...states.map(s => { const i = el('i'); i.style.height = s.wax / Rules.MAX * 100 + '%'; return i; }));
+    $('pos').max = states.length - 1; t = 0; running = false; tell();
+  }
+  function tell() {
+    const l = LEVELS[cur], n = states.length - 1, i = Math.round(t), s = states[i], e = i ? what(l, states[i - 1], s) : '';
+    $('at').textContent = i ? `Βήμα ${i} από ${n}: κερί ${s.wax}, ${HEIGHT[Rules.tier(s.wax)]}${e ? '. ' + e[0].toUpperCase() + e.slice(1) : ''}.` : `Ξεκινά με ${s.wax} κερί, ${HEIGHT[Rules.tier(s.wax)]}. Οι στήλες δείχνουν πόσο κερί έχει σε κάθε βήμα.`;
+    [...$('bars').children].forEach((b, k) => { b.className = k === i ? 'now' : k < i ? 'past' : ''; });
+    $('pos').value = i; $('back1').disabled = i === 0; $('fwd1').disabled = i === n;
+    $('run').innerHTML = (running ? SVG.wait : SVG.go) + (running ? 'Παύση' : i === n ? 'Ξανά' : 'Δείξε τη λύση');
+  }
+  function frame(ms) {
+    if (!$('d').open) return;
+    const l = LEVELS[cur], n = states.length - 1, dt = Math.min(.1, (ms - was) / 1000 || 0), i0 = Math.round(t); was = ms;
+    if (running) { t = Math.min(n, t + dt * 3); if (t >= n) running = false; if (Math.round(t) !== i0 || !running) tell(); }
+    const at = calm.matches ? Math.round(t) : t, i = Math.min(n, Math.floor(at)), f = at - i, a = states[i], b = states[Math.min(n, i + 1)], m = Math.min(1, f * 1.5), g = m * m * (3 - 2 * m);
+    const s = f === 0 ? a : g < .5 ? Object.assign({}, a, { trail: [...a.trail, [a.x, a.y]] }) : b, mix = (p, q) => p + (q - p) * g;
+    const face = f || i === 0 ? [b.x - a.x, b.y - a.y] : [a.x - states[i - 1].x, a.y - states[i - 1].y];
+    Draw.resize();
+    Draw.room(l, s, slot(), { px: mix(a.x, b.x), py: mix(a.y, b.y), wax: mix(a.wax, b.wax), face, shake: 0, parts: [], gate: mix(+a.open, +b.open), lid: mix(+!!a.torches, +!!b.torches) }, ms / 1000);
+    requestAnimationFrame(frame);
+  }
+  function show(i) {
+    const fresh = !$('d').open, l = LEVELS[i], o = info[i]; cur = i;
+    $('dn').textContent = `${i + 1}. ${l.name}`; $('prev').disabled = !i; $('next').disabled = i === LEVELS.length - 1;
+    const facts = [['λύσεις', o.list.length], ['βήματα', range(o.list.map(s => s.steps))], ['κερί στην αρχή', l.wax], ['κερί στο τέλος', range(o.list.map(s => s.wax))], ['δυσκολία', o.hard]];
+    $('facts').replaceChildren(...facts.map(([k, v]) => el('div', '', el('dt', '', k), el('dd', 'sc', '' + v))));
+    $('sol').replaceChildren(...o.list.map((s, k) => { const e = el('option', '', `${k + 1}. ${s.steps} βήματα, μένει ${s.wax} κερί${s.ember ? ', με το ember' : ''}${s.steps === l.par ? ', η πιο σύντομη' : ''}`); e.value = k; return e; }));
+    $('hint').textContent = l.hint; $('play').href = GAME + '#level-' + (i + 1);
+    pick(0); fill(); status('');
+    if (fresh) { $('pic').append($('cv')); $('d').showModal(); was = 0; requestAnimationFrame(frame); }
+    $('d').scrollTop = 0;
+  }
+  const route = h => { try { history.replaceState(null, '', h || location.pathname + location.search); } catch (e) { /* the page works without it */ } };
+  const step = d => { const i = cur + d; if (i >= 0 && i < LEVELS.length) { route('#level-' + (i + 1)); show(i); } };
+  function follow() { const m = /^#level-(\d+)$/.exec(location.hash), i = m ? m[1] - 1 : -1; if (LEVELS[i]) show(i); else if ($('d').open) $('d').close(); }
+  $('d').addEventListener('close', () => { flush(); $('work').append($('cv')); if (/^#level-/.test(location.hash)) route(''); });
+  $('d').addEventListener('click', e => { if (e.target === $('d')) $('d').close(); });
+  $('shut').onclick = () => $('d').close(); $('prev').onclick = () => step(-1); $('next').onclick = () => step(1);
+  $('sol').onchange = () => pick(+$('sol').value);
+  $('pos').oninput = () => { t = +$('pos').value; running = false; tell(); };
+  $('run').onclick = () => { if (!running && Math.round(t) >= states.length - 1) t = 0; running = !running; tell(); };
+  const nudge = d => { t = Math.max(0, Math.min(states.length - 1, Math.round(t) + d)); running = false; tell(); };
+  $('back1').onclick = () => nudge(-1); $('fwd1').onclick = () => nudge(1);
+  addEventListener('hashchange', follow);
+
+  /* ---- notes: kept with the page, and on this device in case the page cannot save ---- */
+  const KEY = 'candlecrypt.book.v1';
+  let notes = {}, dirty = [], db = null, ready = false, timer = 0, busy = false;
+  const blank = n => !n || (!n.rate && !n.text);
+  const status = s => { $('saved').textContent = s; };
+  function local() { try { localStorage.setItem(KEY, JSON.stringify({ notes, dirty })); } catch (e) { /* no storage here */ } }
+  function fill() { // the note of the level that is open; never touches the field while someone is typing in it
+    if (cur < 0) return; const n = notes[LEVELS[cur].id] || {};
+    [...$('rate').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.r === n.rate));
+    if (document.activeElement !== $('note') || $('note').dataset.of !== LEVELS[cur].id) { $('note').value = n.text || ''; $('note').dataset.of = LEVELS[cur].id; }
+  }
+  function marks() {
+    const have = LEVELS.map((l, i) => i).filter(i => !blank(notes[LEVELS[i].id]));
+    cards.forEach((c, i) => { const n = notes[LEVELS[i].id], none = blank(n); c.mine.hidden = none; if (!none) c.mine.textContent = RATES[n.rate] || 'Σημείωση'; });
+    $('notesP').textContent = have.length ? 'Ό,τι έγραψες στις πίστες. Τίποτα δεν αλλάζει μέχρι να πεις «πάμε».' : 'Δεν έγραψες τίποτα ακόμα. Πάτα μία πίστα και πες πώς σου φάνηκε. Οι σημειώσεις μαζεύονται εδώ.';
+    $('copy').hidden = !have.length;
+    $('list').replaceChildren(...have.map(i => {
+      const n = notes[LEVELS[i].id], a = el('a', '', el('b', '', `${i + 1}. ${LEVELS[i].name}`)); a.href = '#level-' + (i + 1);
+      if (n.rate) a.append(el('br'), el('span', '', RATES[n.rate] || '')); if (n.text) a.append(el('p', '', n.text)); return el('li', '', a);
+    }));
+  }
+  function change(part) {
+    const id = LEVELS[cur].id; notes[id] = Object.assign({ rate: '', text: '' }, notes[id], part);
+    if (!dirty.includes(id)) dirty.push(id);
+    local(); marks(); status(db ? 'Αποθηκεύεται…' : 'Αποθηκεύτηκε σε αυτή τη συσκευή.');
+    clearTimeout(timer); timer = setTimeout(flush, 700);
+  }
+  async function flush() { // one write at a time
+    clearTimeout(timer); if (!ready || busy || !dirty.length) return;
+    busy = true; const id = dirty[0], n = notes[id], sent = JSON.stringify(n), no = LEVELS.findIndex(l => l.id === id) + 1;
+    try {
+      const doc = db.doc('notes/' + id);
+      if (blank(n)) await doc.delete(); else await doc.set({ level: no, rate: n.rate, text: n.text, at: Date.now() });
+      if (JSON.stringify(notes[id]) === sent) dirty = dirty.filter(d => d !== id);
+      local(); status('Αποθηκεύτηκε.'); busy = false; if (dirty.length) timer = setTimeout(flush, 300);
+    } catch (e) { busy = false; status('Δεν αποθηκεύτηκε ακόμα στη σελίδα. Το κρατάει αυτή η συσκευή.'); if (e && e.code === 'unavailable') timer = setTimeout(flush, 5000 + Math.random() * 3000); else ready = false; }
+  }
+  async function connect() {
+    try { db = window.claude && window.claude.use ? await window.claude.use('db') : null; } catch (e) { db = null; }
+    if (!db) return;
+    db.collection('notes').onSnapshot(snap => {
+      if (snap.metadata.fromCache) return;
+      const now = {}; for (const d of snap.docs) { const v = d.data(); now[d.id] = { rate: String(v.rate || ''), text: String(v.text || '') }; }
+      for (const id of dirty) now[id] = notes[id]; // what is not saved yet wins
+      notes = now; ready = true; local(); marks(); fill(); flush();
+    }, () => { ready = false; });
+  }
+  $('rate').append(...Object.entries(RATES).map(([k, v]) => { const b = el('button', 'btn', v); b.id = 'rate-' + k; b.dataset.r = k; b.onclick = () => { change({ rate: (notes[LEVELS[cur].id] || {}).rate === k ? '' : k }); fill(); }; return b; }));
+  $('note').oninput = () => change({ text: $('note').value });
+  $('copy').onclick = async () => {
+    const text = LEVELS.map((l, i) => [i + 1, l.name, notes[l.id]]).filter(([, , n]) => !blank(n)).map(([i, name, n]) => `${i}. ${name}: ${[RATES[n.rate], n.text].filter(Boolean).join('. ')}`).join('\n');
+    try { await navigator.clipboard.writeText(text); $('copied').textContent = 'Αντιγράφηκαν.'; } catch (e) { $('copied').textContent = 'Ο browser δεν το επέτρεψε. Διάλεξέ τες με το χέρι.'; }
+    setTimeout(() => { $('copied').textContent = ''; }, 3000);
+  };
+  function start(old) {
+    try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); notes = s.notes || {}; dirty = s.dirty || []; } catch (e) { /* no storage here */ }
+    if (old && old.notes) { notes = old.notes; dirty = old.dirty || []; }
+    marks(); connect(); follow();
+    Promise.race([document.fonts ? document.fonts.load('700 13px "Alegreya SC"') : 0, new Promise(r => setTimeout(r, 1500))]).then(() => draw(0), () => draw(0));
+  }
+  const hot = window.claude && window.claude.hot;
+  if (hot && hot.snapshot) hot.snapshot(() => ({ notes, dirty }));
+  if (hot && hot.ready) hot.ready(start); else start(hot && hot.data);
+}
+</script></body></html>

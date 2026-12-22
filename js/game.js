@@ -267,9 +267,12 @@
     }
     requestAnimationFrame(frame);
   }
+  // with everything open, #level-12 in the address opens that level: tools/book.html links here
+  const asked = () => { const m = openAll && /^#level-(\d+)$/.exec(location.hash); if (m && LEVELS[m[1] - 1]) play(m[1] - 1); };
+  addEventListener('hashchange', asked);
   $('version').textContent = 'Build ' + $('version').dataset.build + ' · © 2026 Zengrove Games';
   Ads.init({ pause: hush, resume: hush }).then(() => {
     if (!canFull || standalone || Ads.own) document.body.classList.add('nofs');
-    show('title'); requestAnimationFrame(frame);
+    show('title'); asked(); requestAnimationFrame(frame);
   });
 }
