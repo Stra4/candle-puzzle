@@ -6,7 +6,8 @@
    hints, skipping, the ad flow (with a test ad and with a stand-in for the CrazyGames SDK), touch,
    and the layout on several displays, with and without a notch. */
 const path = require('path'), http = require('http'), fs = require('fs'), os = require('os'), { chromium } = require('playwright');
-const Solve = require('../js/solve.js'), { LEVELS, CHAPTERS } = require('../js/levels.js');
+const Solve = require('../js/solve.js'), { LEVELS, CHAPTERS, ROOMS, ALL, STEP } = require('../js/levels.js');
+const N = LEVELS.length, index = id => LEVELS.findIndex(l => l.id === id), card = id => `.lv >> nth=${ALL.findIndex(l => l.id === id)}`;
 const ROOT = path.join(__dirname, '..'), shots = process.argv[2], KEY = { U: 'ArrowUp', D: 'ArrowDown', L: 'ArrowLeft', R: 'ArrowRight' };
 let bad = 0, URL = ''; const ok = (c, m) => { if (!c) { bad++; console.log('FAIL: ' + m); } };
 const best = l => { const r = Solve.all(l).list; return { quick: r[0], ember: r.find(s => s.ember), both: r.find(s => s.ember && s.steps === l.par) }; };
@@ -30,7 +31,7 @@ async function page(browser, name, opt = {}, query = '') {
   return p;
 }
 
-// all 40 levels in order as a new player, always along the way that carries the ember out
+// all levels in order as a new player, always along the way that carries the ember out
 async function progress(browser) {
   const p = await page(browser, 'progress', { reducedMotion: 'reduce' }); await p.click('#tPlay'); // reduced motion: no pause before the panel opens
   for (const [i, l] of LEVELS.entries()) {
@@ -39,17 +40,22 @@ async function progress(browser) {
     await ended(p).catch(() => ok(false, l.name + ' did not end'));
     ok((await text(p, '#endP')).includes(`${s.steps} steps, ${s.wax} wax left`), l.name + ': steps or wax differ from the solver');
     ok(await p.locator('#endF .lit').count() === (s.steps === l.par ? 3 : 2), l.name + ': wrong number of flames');
+    const n = i + 1, room = n % STEP ? null : ROOMS[n / STEP - 1]; // every level brings a new ember here
+    ok(await p.locator('#endE .five>.lit').count() === (n - 1) % STEP + 1, l.name + ': places filled with embers');
+    ok(await store(p, 'hints') === 3 + Math.floor(n / STEP), l.name + ': a hint for every ' + STEP + ' embers');
+    ok(await p.locator('#endB .warm').count() === (room ? 1 : 0), l.name + ': the way to a room only at the fifth ember');
     await p.keyboard.press('Enter');
   }
   ok(await p.getAttribute('body', 'data-screen') === 'levels', 'after the last level comes the level list');
-  ok(await p.locator('.lv.done').count() === 40, 'all 40 are solved');
-  await p.reload(); await p.click('#tLevels'); ok(await p.locator('.lv.done').count() === 40, 'progress is kept after a reload');
+  ok(await p.locator('.lv.done').count() === N, 'all levels are solved');
+  await p.reload(); await p.click('#tLevels'); ok(await p.locator('.lv.done').count() === N, 'progress is kept after a reload');
   const got = await store(p, 'got');
   for (const id of ['crypt', 'caverns', 'crystal', 'magma', 'core', 'flames30', 'flames60', 'ember1', 'ember20', 'ember40', 'sure', 'own', 'quick', 'race', 'sunset', 'thread']) ok(got[id], 'achievement ' + id);
-  ok(await store(p, 'embers') === 43, 'one ember for each level, and 3 at the start');
+  ok(await store(p, 'embers') === 3, 'the old field for embers is left alone');
+  ok(await p.locator('.seal:not([disabled])').count() === ROOMS.length, 'all rooms are open');
   // the fewest steps everywhere completes the collection
   for (const [i, l] of LEVELS.entries()) { const b = best(l); if (b.ember.steps !== l.par) { await p.click(`.lv >> nth=${i}`); await keys(p, b.quick.path); await ended(p); await p.click('#menu', { force: true, timeout: 500 }).catch(() => {}); await p.evaluate(() => { document.querySelector('#sTitle').click(); document.querySelector('#tLevels').click(); }); } }
-  ok((await text(p, '#lSum')) === '120 / 120', 'all 120 flames'); ok(await p.locator('.tm').count() === 5, 'a time for every finished chapter'); ok((await store(p, 'got')).flames120, 'achievement for all flames');
+  ok((await text(p, '#lSum')) === `${3 * N} / ${3 * N}`, 'all flames'); ok(await p.locator('.chap:not(.c5) .tm').count() === 5, 'a time for every finished chapter'); ok((await store(p, 'got')).flames120, 'achievement for all flames');
   await p.keyboard.press('Escape'); await p.click('#tAwards');
   await p.click('[aria-label="Rainbow flame"]'); ok(await store(p, 'flame') === 'rainbow', 'the rainbow flame can be chosen');
   if (shots) await p.screenshot({ path: path.join(shots, 'awards.png') });
@@ -73,7 +79,7 @@ async function controls(browser) {
   await p.reload(); ok(await p.evaluate(() => document.body.classList.contains('arrows') && document.body.classList.contains('clock') && !Store.get('sound') && !Store.get('music')), 'settings are kept');
   await p.click('#tSettings'); await p.click('#sErase'); await p.click('#sErase'); await p.waitForFunction(() => typeof Store !== 'undefined' && !Store.get('last') && document.body.dataset.screen === 'title'); ok(!Object.keys(await store(p, 'flames')).length && await store(p, 'sound'), 'erase progress');
   // the links of the level book open a level, but only where every level is open
-  for (const [query, want] of [['?unlock=all#level-24', 'play'], ['#level-24', 'title']]) {
+  for (const [query, want] of [['?unlock=all#level-24', 'play'], ['?unlock=all#room-2', 'play'], ['#level-24', 'title'], ['#room-2', 'title']]) {
     await p.goto('about:blank'); await p.goto(URL + query); await p.waitForFunction(() => document.querySelector('#version').textContent);
     ok(await p.waitForFunction(w => document.body.dataset.screen === w, want, { timeout: 2000 }).catch(() => 0), query + ' should show: ' + want);
   }
@@ -82,8 +88,8 @@ async function controls(browser) {
 
 // swipe, drag and tap, with a real tile size
 async function touch(browser) {
-  const p = await page(browser, 'touch', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, '?unlock=all'); await p.click('#tLevels'); await p.click('.lv >> nth=8'); // The Chain
-  const at = (x, y) => p.evaluate(([x, y]) => { const s = document.querySelector('#slot').getBoundingClientRect(), a = Draw.tileAt(LEVELS[8], s, 0, 0), b = Draw.tileAt(LEVELS[8], s, 1, 0), t = 1 / (b[0] - a[0]); return [(x + 0.5 - a[0]) * t, (y + 0.5 - a[1]) * t]; }, [x, y]);
+  const p = await page(browser, 'touch', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, '?unlock=all'); await p.click('#tLevels'); await p.click(card('the-chain'));
+  const at = (x, y) => p.evaluate(([x, y]) => { const l = LEVELS.find(l => l.id === 'the-chain'), s = document.querySelector('#slot').getBoundingClientRect(), a = Draw.tileAt(l, s, 0, 0), b = Draw.tileAt(l, s, 1, 0), t = 1 / (b[0] - a[0]); return [(x + 0.5 - a[0]) * t, (y + 0.5 - a[1]) * t]; }, [x, y]);
   const cdp = await p.context().newCDPSession(p), send = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y }] });
   await send('touchStart', 200, 700); await send('touchMove', 260, 702); await send('touchMove', 340, 702); await send('touchEnd'); ok(await wax(p) === 14, 'a long swipe is one step: ' + await wax(p));
   await p.keyboard.press('r');
@@ -106,34 +112,66 @@ async function hints(browser) {
   await p.click('#tPlay'); ok((await text(p, '#lvname')) === 'Cold Water', 'and goes on where it stopped');
   ok(await p.isHidden('#adsRow'), 'no test switch for players');
   const l = LEVELS[2], from = await wax(p);
-  await p.click('#lamp'); ok((await text(p, '#hFree')) === 'Free hint', 'without ads a hint is just free'); ok(await p.isHidden('#hSkip'), 'no skipping yet');
-  await p.click('#hFree'); ok((await text(p, '#hint')) === 'Follow the light.', 'hint text');
-  await p.click('#lamp'); ok(await p.isDisabled('#hFree') && /0:(5\d|60)|1:00/.test(await text(p, '#hFree')), 'the next free hint has to wait'); await p.click('#hEmber'); ok(await store(p, 'embers') === 2, 'an ember is spent');
+  await p.click('#lamp'); ok(await p.isHidden('#hFree') && await p.isHidden('#hSkip'), 'nothing is free at first'); ok(/one hint here is free/.test(await text(p, '#hNote')), 'but it says when');
+  ok((await text(p, '#hUse')) === 'Use a hint (3)' && (await text(p, '#lampn')) === '3', 'three hints at the start');
+  await p.click('#hUse'); ok((await text(p, '#hint')) === 'Follow the light.' && await store(p, 'hints') === 2 && (await text(p, '#lampn')) === '2', 'a hint is used');
   // walk into a lost position on purpose: a hint must lead back to one that can be won
   const lost = (() => { const R = require('../js/rules.js'); let s = R.start(l), way = ''; for (const k of 'LULLDRRUD') { const n = R.step(l, s, ...R.DIRS[k]).state; if (!n || n.dead) continue; s = n; way += k; if (!Solve.way(l, s)) return way; } return way; })();
   await keys(p, lost); await p.click('#lamp', { force: true }).catch(() => {}); if (await p.isHidden('#help')) await p.keyboard.press('h');
-  await p.click('#hEmber'); ok((await text(p, '#hint')).startsWith('That way was lost'), 'a hint leads out of a lost position (after ' + lost + ')');
-  ok(await p.evaluate(() => Store.get('embers')) === 1, 'the second ember is spent');
+  await p.click('#hUse'); ok((await text(p, '#hint')).startsWith('That way was lost'), 'a hint leads out of a lost position (after ' + lost + ')');
+  await p.click('#lamp'); await p.click('#hUse'); await p.click('#lamp'); ok(await store(p, 'hints') === 0 && await p.isDisabled('#hUse'), 'no hints left'); await p.click('#hClose');
   await p.keyboard.press('r');
-  // three failed tries open the skip button
+  // three failed tries bring one free hint, once for this level, also after leaving it; and the skip button
   for (let i = 0; i < 3; i++) { await keys(p, 'LL'); await p.keyboard.press('r'); }
+  await p.click('#lamp'); ok((await text(p, '#hFree')) === 'Free hint' && await p.isVisible('#hFree'), 'a free hint after three tries'); await p.click('#hFree'); ok((await text(p, '#hint')) === 'Follow the light.' && await store(p, 'hints') === 0, 'and it costs nothing');
+  await p.click('#lamp'); ok(await p.isHidden('#hFree'), 'only one'); await p.click('#hClose');
+  await p.reload(); await p.click('#tPlay'); for (let i = 0; i < 3; i++) { await keys(p, 'LL'); await p.keyboard.press('r'); }
+  await p.click('#lamp'); ok(await p.isHidden('#hFree'), 'not again after coming back'); await p.click('#hClose');
   await p.click('#lamp'); ok(await p.isVisible('#hSkip'), 'skip after three tries'); await p.click('#hSkip'); ok((await text(p, '#lvname')) === 'Shrink to Fit', 'skip opens the next level');
   ok(from === l.wax && !((await store(p, 'flames'))['cold-water'] & 7), 'a skipped level gives no flame');
   await p.keyboard.press('Escape'); await p.click('#sLevels'); ok(await p.locator('.lv:not([disabled])').count() === 4, 'four levels open');
   await p.context().close();
 }
 
+// a save from build 3, in the middle of the game: nothing is lost, and what was open stays open
+async function moved(browser) {
+  const OLD = 'first-steps mind-your-head cold-water shrink-to-fit too-tall two-doorways long-drip down-to-the-wick the-chain reach-higher damp-walls pull-and-duck reach-and-crawl roots-and-rust long-way-down rekindled first-light'.split(' ');
+  const save = (n, embers, pocket, more = {}) => JSON.stringify({ done: Object.fromEntries(OLD.slice(0, n).map(i => [i, 2])), last: OLD[n - 1], sound: false, music: false, volume: 40, flames: Object.fromEntries(OLD.slice(0, n).map((i, k) => [i, k < embers ? 31 : 29])), time: { 'first-steps': 4.2 }, skipped: {}, embers: pocket, stats: { steps: 900 }, got: { sunset: 1, flames120: 1, flames30: 1 }, flame: 'black', ...more });
+  const load = async s => { const p = await page(browser, 'moved', { before: p => p.addInitScript(s => { if (!localStorage.length) localStorage.setItem('candlecrypt.melt.v1', s); }, s) }); await p.click('#tLevels'); return p; };
+  let p = await load(save(16, 12, 14));
+  ok(await store(p, 'hints') === 5, 'hints: 3 and one for every five embers, not all 14'); ok(await store(p, 'embers') === 14, 'the old field keeps its value');
+  ok((await text(p, '#lSum')).startsWith(String(12 * 3 + 4 * 2)), 'all flames are there'); ok((await store(p, 'time'))['first-steps'] === 4.2 && await store(p, 'flame') === 'black', 'times and the black flame are kept');
+  ok(await p.locator('.seal:not([disabled])').count() === 2, '12 embers open two rooms at once'); ok(await p.locator('.seal .need').last().textContent() === '15', 'the third says what it needs');
+  ok(await p.isEnabled(card('first-light')), 'the level that was next is still open, though new ones came before it'); ok(await p.isEnabled(card('both-sides')) && await p.isEnabled(card('under-the-gate')), 'and so are the new ones on the way');
+  ok(await p.isDisabled(card('light-then-crawl')), 'but not what comes later'); ok(await p.locator('.lv.done').count() === 16, 'solved levels stay solved');
+  // into a room: no ember, no free hint, no skip, a flame outside the total
+  const r = ROOMS[0], sum = await text(p, '#lSum'); await p.click(card(r.id)); ok((await text(p, '#lvno')) === 'Sealed Room I' && await p.isHidden('#emb'), 'a room has a Roman number and no ember');
+  const s = Solve.all(r).list[0].path; for (let i = 0; i < 3; i++) { await keys(p, s.slice(0, 2)); await p.keyboard.press('r'); }
+  await p.click('#lamp'); ok(await p.isHidden('#hFree') && await p.isHidden('#hSkip') && await p.isEnabled('#hUse'), 'only your own hints in a room'); await p.click('#hUse'); ok((await text(p, '#hint')) === 'Follow the light.' && await store(p, 'hints') === 4, 'a hint works in a room');
+  await p.keyboard.press('r'); await keys(p, s); await ended(p); ok((await text(p, '#endT')) === 'Unsealed' && await p.locator('#endF svg').count() === 1 && await p.locator('#endE *').count() === 0, 'a room gives one flame');
+  await p.click('#endB .main'); ok((await text(p, '#lvname')) === 'Both Sides', 'after a room the levels go on'); await p.keyboard.press('Escape'); await p.click('#sLevels');
+  ok((await text(p, '#lSum')) === sum && /1 \/ 3$/.test(await text(p, '.c5 h3')), 'the flame of a room is counted on its own'); await p.context().close();
+  p = await load(save(16, 12, 1)); ok(await store(p, 'hints') === 1, 'someone who had one ember left has one hint'); await p.context().close();
+  // the fifth ember: a hint, the seal, and the way into the room
+  p = await load(save(9, 4, 5, { got: {} })); ok(await store(p, 'hints') === 3, 'four embers bring nothing extra'); ok(await p.isDisabled(card('sealed-1')), 'the first room is sealed');
+  await p.click(card('too-tall')); await keys(p, best(LEVELS[4]).ember.path); await ended(p);
+  ok(/\+1 hint.*Room I melts/.test(await text(p, '#endE')) && await store(p, 'hints') === 4, 'the fifth ember'); await p.click('#endB .warm'); ok((await text(p, '#lvname')) === ROOMS[0].name, 'the button leads into the room');
+  await p.keyboard.press('Escape'); await p.click('#sLevels'); await p.click(card('too-tall')); await keys(p, best(LEVELS[4]).ember.path); await ended(p); ok(await store(p, 'hints') === 4 && await p.locator('#endE *').count() === 0, 'the same ember counts once');
+  await p.context().close();
+}
+
 // every hint on every level, from the start to the end, for each of the three flames
-async function guided(browser) {
-  const p = await page(browser, 'guided', { reducedMotion: 'reduce' }, '?unlock=all'); await p.evaluate(() => { Store.set('embers', 999); Store.set('sound', false); Store.set('music', false); }); await p.click('#tLevels');
+async function guided(browser, half) { // in two halves, side by side
+  const p = await page(browser, 'guided', { reducedMotion: 'reduce' }, '?unlock=all'); await p.evaluate(() => { Store.set('hints', 999); Store.set('sound', false); Store.set('music', false); }); await p.click('#tLevels');
   let slow = 0;
-  for (const [i, l] of LEVELS.entries()) {
+  for (const [i, l] of ALL.entries()) {
+    if (i % 2 !== half) continue;
     await p.click(`.lv >> nth=${i}`);
-    for (const want of [1, 2, 4]) {
+    for (const want of l.room ? [1] : [1, 2, 4]) {
       const m = (await store(p, 'flames'))[l.id] || 0;
       if ((want === 1 && m & 1) || (want === 2 && m & 2) || (want === 4 && (m & 4 || !(m & 2)))) continue;
-      for (let n = 0; n < 12 && await p.isHidden('#end'); n++) {
-        slow = Math.max(slow, await p.evaluate(() => { const t = performance.now(); document.querySelector('#lamp').click(); document.querySelector('#hEmber').click(); return performance.now() - t; }));
+      for (let n = 0; n < 14 && await p.isHidden('#end'); n++) {
+        slow = Math.max(slow, await p.evaluate(() => { const t = performance.now(); document.querySelector('#lamp').click(); document.querySelector('#hUse').click(); return performance.now() - t; }));
         ok((await text(p, '#hint')) === 'Follow the light.', `${l.name}: following a hint must never lead into a lost position`);
         const path = await p.evaluate(() => window.__guide()); await keys(p, path); await p.waitForTimeout(20); if (await p.evaluate(() => window.__won())) await ended(p);
       }
@@ -150,8 +188,9 @@ async function ads(browser) {
   const p = await page(browser, 'ads', { reducedMotion: 'reduce' }, '?ads=test'); const watch = async () => { await p.waitForSelector('#fakead', { timeout: 1500 }); await p.waitForSelector('#fakead', { state: 'detached', timeout: 6000 }); };
   await p.click('#tPlay'); await p.click('#lamp'); ok((await text(p, '#hFree')) === 'Watch an ad: free hint', 'the button says it is an ad');
   await p.click('#hFree'); await p.waitForSelector('#fakead'); const w = await wax(p); await keys(p, 'RD'); ok(await wax(p) === w, 'nothing moves during an ad'); await watch(); ok((await text(p, '#hint')) === 'Follow the light.', 'the hint comes after the ad');
-  await keys(p, best(LEVELS[0]).ember.path); await ended(p); ok((await text(p, '#endX')) === 'Watch an ad: +1 ember', 'offer for the first ember');
-  const n = await store(p, 'embers'); await p.click('#endX .btn'); await watch(); ok(await store(p, 'embers') === n + 1, '+1 ember after the ad');
+  await p.click('#lamp'); ok(await p.isDisabled('#hFree') && /0:5\d|1:00/.test(await text(p, '#hFree')), 'the next hint for an ad has to wait'); await p.click('#hClose');
+  await keys(p, best(LEVELS[0]).ember.path); await ended(p); ok((await text(p, '#endX')) === 'Watch an ad: +1 hint', 'offer for the first ember');
+  const n = await store(p, 'hints'); await p.click('#endX .btn'); await watch(); ok(await store(p, 'hints') === n + 1, '+1 hint after the ad');
   for (let i = 0; i < 5; i++) { await p.click('#endB .main'); ok(await p.locator('#fakead').count() === 0, 'no break this early'); await keys(p, best(LEVELS[i + 1]).quick.path); await ended(p); }
   await p.evaluate(() => { const t = performance.now(); performance.now = () => t + 2e5; }); // more than three minutes later
   await p.click('#endB .main'); await watch(); ok((await text(p, '#lvname')) === LEVELS[6].name, 'a break between levels, then the next level');
@@ -178,7 +217,7 @@ async function crazy(browser) {
   await p.context().close();
   // the platform does not answer: the game starts without ads
   const q = await page(browser, 'blocked', { before: (p, c) => c.route('https://sdk.crazygames.com/**', r => r.fulfill({ contentType: 'text/javascript', body: '' })) }, '?ads=crazygames');
-  await q.click('#tPlay'); await q.click('#lamp'); ok((await text(q, '#hFree')) === 'Free hint', 'without the platform hints are free'); await q.context().close();
+  await q.click('#tPlay'); await q.click('#lamp'); ok(await q.isHidden('#hFree') && await q.isEnabled('#hUse'), 'without the platform the rules without ads apply'); await q.context().close();
 }
 
 const SIZES = [['phone', 390, 844, true, { top: 59, bottom: 34 }], ['phone-side', 844, 390, true, { left: 59, right: 59, bottom: 21 }], ['small', 360, 560, true], ['small-side', 667, 320, true],
@@ -204,14 +243,14 @@ async function layout(browser, name, width, height, touch, notch) {
   await p.click('#tLevels'); await look('levels', ['#levels header', '.chap:first-child .btn']); await shot('levels'); await p.click('#levels .back');
   await p.click('#tAwards'); await look('awards', ['#awards header', '.swatch']); await shot('awards'); await p.click('#awards .back');
   // the longest name and the longest hint text are the hard cases
-  const long = f => LEVELS.reduce((a, l, i) => f(l) > f(LEVELS[a]) ? i : a, 0), tries = [...new Set([long(l => l.name.length), long(l => l.hint.length), long(l => l.map.length * 100 + l.hint.length)])];
+  const long = f => ALL.reduce((a, l, i) => f(l) > f(ALL[a]) ? i : a, 0), tries = [...new Set([long(l => l.name.length), long(l => l.hint.length), long(l => l.map.length * 100 + l.hint.length), N + 2])];
   const PLAY = ['#menu', '#full', '#lname', '#meter', '#slot', '#hint', '#lamp', '#undo', '#restart', '#pad'];
   for (const arrows of [false, true]) {
     await p.evaluate(a => { document.body.classList.toggle('arrows', a); document.body.classList.add('clock'); }, arrows); let tile = 999;
     for (const i of tries) {
-      await p.evaluate(() => document.querySelector('#tLevels').click()); await p.click(`.lv >> nth=${i}`); await p.keyboard.press(KEY[Solve.all(LEVELS[i]).list[0].path[0]]); await p.waitForTimeout(60);
+      await p.evaluate(() => document.querySelector('#tLevels').click()); await p.click(`.lv >> nth=${i}`); await p.keyboard.press(KEY[Solve.all(ALL[i]).list[0].path[0]]); await p.waitForTimeout(60);
       await look(`level ${i + 1}${arrows ? ' + arrows' : ''}`, PLAY);
-      tile = Math.min(tile, await p.evaluate(i => { const s = document.querySelector('#slot').getBoundingClientRect(), a = Draw.tileAt(LEVELS[i], s, 0, 0), b = Draw.tileAt(LEVELS[i], s, 1, 0); return 1 / (b[0] - a[0]); }, i));
+      tile = Math.min(tile, await p.evaluate(i => { const s = document.querySelector('#slot').getBoundingClientRect(), a = Draw.tileAt(ALL[i], s, 0, 0), b = Draw.tileAt(ALL[i], s, 1, 0); return 1 / (b[0] - a[0]); }, i));
     }
     const gap = await p.evaluate(() => { const [u, s, l] = ['undo', 'restart', 'lamp'].map(i => document.getElementById(i).getBoundingClientRect()), d = (a, b) => Math.max(b.left - a.right, a.left - b.right, b.top - a.bottom, a.top - b.bottom); return [d(u, s), d(u, l)]; });
     if (tile < (arrows ? 20 : 25)) ok(false, name + ': tiles too small'); if (gap[0] < 24) ok(false, name + ': restart too close to undo'); if (gap[1] < 8) ok(false, name + ': lamp too close to undo');
@@ -220,8 +259,11 @@ async function layout(browser, name, width, height, touch, notch) {
   // panels: they may scroll inside, but must stay on the display
   await p.evaluate(() => { document.body.classList.remove('arrows'); }); await p.click('#menu'); await look('settings', ['#sheet .box'], true); await shot('settings'); await p.click('#sClose');
   await p.click('#lamp'); await look('hint panel', ['#help .box'], true); await shot('help'); await p.click('#hClose');
-  await p.evaluate(() => document.querySelector('#tLevels').click()); await p.click('.lv >> nth=39'); await p.waitForTimeout(700); await shot('last');
-  await keys(p, best(LEVELS[39]).ember.path); await ended(p); await p.waitForTimeout(700); await look('end panel', ['#end .box'], true); await shot('end');
+  await p.evaluate(() => document.querySelector('#tLevels').click()); await p.evaluate(() => { document.querySelector('#grid').scrollTop = 1e5; }); await look('rooms', ['.c5 .btn', '.c5 h3', '.c5 .note']); await shot('rooms');
+  await p.click(`.lv >> nth=${N - 1}`); await p.waitForTimeout(700); await shot('last');
+  // the fullest end panel: the fifth ember, all three flames asked for, and an offer
+  await p.evaluate(() => { Ads.kind = 'test'; LEVELS.slice(0, 4).forEach(l => { Store.get('flames')[l.id] = 3; }); });
+  await keys(p, best(LEVELS[N - 1]).ember.path); await ended(p); await p.waitForTimeout(2900); await look('end panel', ['#end .box'], true); ok(await p.locator('#endB .warm').count() === 1, name + ': fifth ember'); await shot('end');
   await p.context().close();
 }
 
@@ -238,7 +280,7 @@ async function tiny(browser) {
 (async () => {
   await new Promise(r => server.listen(0, '127.0.0.1', r)); URL = `http://127.0.0.1:${server.address().port}/`;
   // the parts do not depend on each other: as many at a time as there are processors, the long ones first
-  const parts = [['guided', guided], ['ads', ads], ...SIZES.map(s => [s[0], b => layout(b, ...s)]), ['progress', progress], ['touch', touch], ['controls', controls], ['crazy', crazy], ['hints', hints], ['tiny', tiny]];
+  const parts = [['guided', b => guided(b, 0)], ['guided2', b => guided(b, 1)], ['moved', moved], ['ads', ads], ...SIZES.map(s => [s[0], b => layout(b, ...s)]), ['progress', progress], ['touch', touch], ['controls', controls], ['crazy', crazy], ['hints', hints], ['tiny', tiny]];
   const only = process.env.ONLY && process.env.ONLY.split(','), todo = parts.filter(([n]) => !only || only.includes(n));
   await Promise.all(Array.from({ length: Math.min(6, os.cpus().length) }, async () => {
     const b = await chromium.launch();

@@ -21,20 +21,24 @@ const Ach = (() => {
   const clock = ls => { const t = Store.get('time'); return ls.every(l => t[l.id]) ? ls.reduce((n, l) => n + t[l.id], 0) : null; };
   const under = (ls, max) => { const t = clock(ls); return t !== null && t < max; };
 
+  const all = LEVELS.length, flamesAll = all * 3, part = n => Math.round(flamesAll * n / 4); // the goals follow the number of levels; the ids stay as they were
+  const longest = Math.max(...CHAPTERS.map(c => c.levels.length)), CHAPTER = longest * 15, GAME = all * 18; // seconds
+  const chapter = (id, name, i, flame) => [id, name, `Solve every level of ${CHAPTERS[i].name}`, CHAPTERS[i].levels.length, solved(i), flame];
+
   // value() counts up to goal; with a flame, the colour is the reward
   const DEFS = [
-    ['crypt', 'Out of the Crypt', 'Solve every level of The Crypt', 8, solved(0)],
-    ['caverns', 'Past the Roots', 'Solve every level of The Caverns', 8, solved(1)],
-    ['crystal', 'Through the Crystal', 'Solve every level of Crystal Depths', 8, solved(2), 'blue'],
-    ['magma', 'Fireproof', 'Solve every level of Magma Veins', 8, solved(3), 'red'],
-    ['core', 'The Heart Burns Again', 'Solve every level of The Core', 8, solved(4), 'gold'],
-    ['flames30', 'Warm Glow', 'Collect 30 flames', 30, total, 'white'],
-    ['flames60', 'Bright Hall', 'Collect 60 flames', 60, total, 'purple'],
-    ['flames90', 'Bonfire', 'Collect 90 flames', 90, total, 'green'],
-    ['flames120', 'It Never Went Out', 'Collect all 120 flames', 120, total, 'rainbow'],
+    chapter('crypt', 'Out of the Crypt', 0),
+    chapter('caverns', 'Past the Roots', 1),
+    chapter('crystal', 'Through the Crystal', 2, 'blue'),
+    chapter('magma', 'Fireproof', 3, 'red'),
+    chapter('core', 'The Heart Burns Again', 4, 'gold'),
+    ['flames30', 'Warm Glow', `Collect ${part(1)} flames`, part(1), total, 'white'],
+    ['flames60', 'Bright Hall', `Collect ${part(2)} flames`, part(2), total, 'purple'],
+    ['flames90', 'Bonfire', `Collect ${part(3)} flames`, part(3), total, 'green'],
+    ['flames120', 'It Never Went Out', `Collect all ${flamesAll} flames`, flamesAll, total, 'rainbow'],
     ['ember1', 'First Ember', 'Carry an ember out of a level', 1, with_(2)],
-    ['ember20', 'Ember Keeper', 'Carry the ember out of 20 levels', 20, with_(2)],
-    ['ember40', 'Every Last Ember', 'Carry the ember out of all 40 levels', 40, with_(2)],
+    ['ember20', 'Ember Keeper', `Carry the ember out of ${all / 2} levels`, all / 2, with_(2)],
+    ['ember40', 'Every Last Ember', `Carry the ember out of all ${all} levels`, all, with_(2)],
     ['steps10', 'Not a Step Wasted', 'Solve 10 levels in the fewest steps', 10, with_(4)],
     ['triple', 'Three at Once', 'Earn all three flames of a level in one go', 1, stat('triple')],
     ['thread', 'By a Thread', 'Reach the stairs with 1 wax left', 1, stat('thread')],
@@ -42,8 +46,8 @@ const Ach = (() => {
     ['sure', 'Sure-Footed', 'Solve 10 levels without a single undo', 10, with_(8)],
     ['own', 'On Your Own', 'Solve 20 levels without ever using a hint there', 20, with_(16)],
     ['quick', 'Quick Wick', 'Solve a level in under 10 seconds', 1, () => LEVELS.some(l => (Store.get('time')[l.id] || 99) < 10) ? 1 : 0],
-    ['race', 'Race the Dark', 'Best times of one chapter under 2:00 together', 1, () => CHAPTERS.some(c => under(c.levels, 120)) ? 1 : 0],
-    ['sunset', 'Faster Than the Sunset', 'Best times of all 40 levels under 12:00 together', 1, () => under(LEVELS, 720) ? 1 : 0, 'black'],
+    ['race', 'Race the Dark', `Best times of one chapter under ${UI.clock(CHAPTER)} together`, 1, () => CHAPTERS.some(c => under(c.levels, CHAPTER)) ? 1 : 0],
+    ['sunset', 'Faster Than the Sunset', `Best times of all ${all} levels under ${UI.clock(GAME)} together`, 1, () => under(LEVELS, GAME) ? 1 : 0, 'black'],
     ['burnt', 'Burnt Out', 'Run out of wax for the first time', 1, stat('burnt')],
     ['lamps', 'Lamplighter', 'Light 50 torches', 50, stat('torch')],
     ['walk', 'The Long Walk', 'Take 1,000 steps', 1000, stat('steps')]
@@ -51,6 +55,7 @@ const Ach = (() => {
 
   return {
     DEFS, FLAMES, total, clock,
+    embers: with_(2), // levels whose ember was carried out: they are counted, never spent
     // marks what was just earned and returns it
     check() {
       const got = Store.get('got'), fresh = DEFS.filter(d => !got[d.id] && d.value() >= d.goal);

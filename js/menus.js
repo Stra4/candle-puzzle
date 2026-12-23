@@ -5,25 +5,37 @@ const Menus = (() => {
   let on = {}, looking = null, trial = null; // trial: a locked flame colour borrowed for this visit
 
   const isDone = l => !!(mask(l) & 1);
-  const isOpen = i => on.openAll || i === 0 || isDone(LEVELS[i]) || isDone(LEVELS[i - 1]) || !!Store.get('skipped')[LEVELS[i - 1].id];
+  const passed = l => isDone(l) || !!Store.get('skipped')[l.id];
+  // open: everything up to one level after the furthest one passed, and what was open before new levels came in between
+  const reach = () => { let n = 0; LEVELS.forEach((l, i) => { if (passed(l)) n = i + 1; }); return n; };
+  const isOpen = l => on.openAll || (l.room ? Ach.embers() >= l.need : l.no <= reach() + 1 || !!Store.get('open')[l.id]);
   const mine = () => trial || Ach.flame(Ach.has(Store.get('flame')) ? Store.get('flame') : 'orange');
 
   /* ---- level select ---- */
   function tile(l) {
-    const i = LEVELS.indexOf(l), m = mask(l), open = isOpen(i), b = button(el('b', '', '' + (i + 1)), () => on.play(i), 'lv');
+    const m = mask(l), open = isOpen(l), b = button(el('b', '', '' + l.no), () => on.play(ALL.indexOf(l)), 'lv');
     b.title = open ? l.name : ''; b.disabled = !open;
-    b.setAttribute('aria-label', `Level ${i + 1}, ` + (open ? `${l.name}, ${lit(m)} of 3 flames` : 'locked'));
+    b.setAttribute('aria-label', `Level ${l.no}, ` + (open ? `${l.name}, ${lit(m)} of 3 flames` : 'locked'));
     if (isDone(l)) b.classList.add('done');
     b.append(open ? isDone(l) || !Store.get('skipped')[l.id] ? flames(m) : icon('skip') : icon('lock'));
     return b;
   }
+  // a Sealed Room: under its seal, with the embers it needs, until there are enough
+  function room(l) {
+    const open = isOpen(l), done = isDone(l), b = button(el('b', '', l.no), () => on.play(ALL.indexOf(l)), 'lv seal');
+    b.title = open ? l.name : ''; b.disabled = !open; b.classList.toggle('done', done);
+    b.setAttribute('aria-label', `Sealed Room ${l.no}, ` + (open ? l.name + (done ? ', solved' : '') : `opens with ${l.need} embers`));
+    b.append(open ? icon('flame', done ? 'lit wine' : '') : el('span', 'need', icon('ember', 'lit'), '' + l.need)); if (!open) b.append(icon('seal', 'wax'));
+    return b;
+  }
   function levels() {
-    const last = LEVELS.find(l => l.id === Store.get('last')) || LEVELS[0];
+    const last = ALL.find(l => l.id === Store.get('last')) || LEVELS[0];
     $('lSum').replaceChildren(icon('flame', 'lit'), `${Ach.total()} / ${LEVELS.length * 3}`);
     $('grid').replaceChildren(...CHAPTERS.map((c, i) => {
       const n = c.levels.reduce((n, l) => n + lit(mask(l)), 0), t = Ach.clock(c.levels); // best times together, once every level has one
       return el('section', 'chap c' + i, el('h3', '', c.name, el('small', '', t ? el('span', 'tm', UI.clock(t)) : '', icon('flame', n ? 'lit' : ''), `${n} / ${c.levels.length * 3}`)), el('div', 'tiles', ...c.levels.map(tile)));
-    }));
+    }), el('section', 'chap c' + CHAPTERS.length, el('h3', '', 'Sealed Rooms', el('small', '', icon('ember', Ach.embers() ? 'lit' : ''), el('span', 'tm', `${Ach.embers()} / ${LEVELS.length}`), icon('flame', ROOMS.some(isDone) ? 'lit wine' : ''), `${ROOMS.filter(isDone).length} / ${ROOMS.length}`)),
+      el('p', 'note', `Every ${STEP} embers melt a seal and bring you a hint.`), el('div', 'tiles', ...ROOMS.map(room))));
     const now = $('grid').children[last.chapter]; $('grid').scrollTop = last.chapter ? now.offsetTop - $('grid').offsetTop : 0;
   }
 

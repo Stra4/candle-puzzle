@@ -11,7 +11,8 @@ const Draw = (() => {
     { wall: [32, 22, 13], floor: [35, 25, 23], back: '#140c06', dark: '8,5,2', deco: 'roots' },
     { wall: [203, 26, 14], floor: [201, 32, 25], back: '#071016', dark: '2,6,12', deco: 'crystal' },
     { wall: [352, 30, 12], floor: [356, 34, 22], back: '#110406', dark: '12,2,4', deco: 'lava' },
-    { wall: [18, 46, 13], floor: [26, 56, 25], back: '#180802', dark: '14,4,0', deco: 'core' }
+    { wall: [18, 46, 13], floor: [26, 56, 25], back: '#180802', dark: '14,4,0', deco: 'core' },
+    { wall: [338, 24, 12], floor: [330, 18, 22], back: '#12060d', dark: '10,2,8', deco: 'wax' } // the Sealed Rooms
   ];
   let c = ctx, W = 0, H = 0, dpr = 1, stillKey = '', th = THEMES[0], fire = { o: '#ff8a1f', i: '#ffe9a0' };
 
@@ -85,6 +86,9 @@ const Draw = (() => {
         const h = 13 + r(4 + j) * 13, a = j * 0.42, tx = bx + j * 7 + Math.sin(a) * h, ty = by - Math.cos(a) * h, w = 4.6;
         poly([[bx + j * 7 - w, by], [tx, ty], [bx + j * 7 + w, by]], col); poly([[bx + j * 7, by], [tx, ty], [bx + j * 7 + w, by]], 'rgba(255,255,255,.35)');
       }
+    }
+    if (th.deco === 'wax' && r(0) < 0.42) { // old sealing wax that ran down the stone
+      for (let n = 0; n < 3; n++) { const px = X + 9 + n * 12 + r(1 + n) * 6, end = Math.min(Y + hi - 5, Y + lo + 9 + r(5 + n) * 24); line([[px, Y + lo + 2], [px, end]], '#6d1420', 5); circ(px, end, 3.6, '#7e1a26'); circ(px - 1, end - 1, 1.1, '#b8434a'); }
     }
     if (th.deco === 'lava' || th.deco === 'core') {
       const core = th.deco === 'core';

@@ -14,7 +14,8 @@ const UI = (() => {
   const BITS = [1, 2, 4]; // reached the stairs, carried the ember out, fewest steps
   const mask = l => Store.get('flames')[l.id] || 0;
   const lit = m => BITS.filter(b => m & b).length;
-  const flames = m => { const e = el('span', 'fl3', ...BITS.map(b => icon('flame', m & b ? 'lit' : ''))); e.setAttribute('aria-label', lit(m) + ' of 3 flames'); return e; };
+  const SIGN = { 1: 'flame', 2: 'ember', 4: 'flame' }; // the second one looks like the ember, so it is plain which one is missing
+  const flames = m => { const e = el('span', 'fl3', ...BITS.map(b => icon(SIGN[b], m & b ? 'lit' : ''))); e.setAttribute('aria-label', lit(m) + ' of 3 flames'); return e; };
   const paint = (svg, f) => { svg.style.setProperty('--o', f.o || '#ff4d4d'); svg.style.setProperty('--i', f.i || '#ffe0e0'); svg.classList.toggle('rainbow', !f.o); return svg; };
 
   const clock = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
@@ -32,5 +33,5 @@ const UI = (() => {
     setTimeout(() => { box.classList.remove('show'); setTimeout(next, 350); }, 3000);
   }
   const quiet = () => { queue.length = 0; $('toast').classList.remove('show'); };
-  return { $, el, icon, button, label, mask, lit, flames, paint, clock, time, toast, quiet };
+  return { $, el, icon, button, label, mask, lit, SIGN, flames, paint, clock, time, toast, quiet };
 })();

@@ -33,8 +33,9 @@ a{color:inherit;text-decoration:none}
 #curve i::before{content:"";position:absolute;left:50%;bottom:calc(100% + 1px);width:min(92%,11px);aspect-ratio:11/18;transform:translateX(-50%);border-radius:50% 50% 50% 50%/68% 68% 32% 32%;background:radial-gradient(ellipse 45% 38% at 50% 70%,#ffe9a0 60%,#ff8a1f 100%);box-shadow:0 0 14px 2px rgba(255,150,50,.45)}
 #curve b{font-style:normal;position:absolute;bottom:calc(100% + 22px);right:0;font-size:16px;white-space:nowrap}
 #curve div a:hover i,#curve div a:focus-visible i{background:var(--amber)}
-.c0{background:hsl(285 24% 17%)}.c1{background:hsl(34 36% 16%)}.c2{background:hsl(203 40% 17%)}.c3{background:hsl(354 42% 17%)}.c4{background:hsl(20 60% 18%)}
-.band.c0{background:hsl(285 24% 11%)}.band.c1{background:hsl(34 32% 10%)}.band.c2{background:hsl(203 40% 10%)}.band.c3{background:hsl(354 42% 10%)}.band.c4{background:hsl(20 56% 10%)}
+.c0{background:hsl(285 24% 17%)}.c1{background:hsl(34 36% 16%)}.c2{background:hsl(203 40% 17%)}.c3{background:hsl(354 42% 17%)}.c4{background:hsl(20 60% 18%)}.c5{background:hsl(336 45% 17%)}
+.band.c0{background:hsl(285 24% 11%)}.band.c1{background:hsl(34 32% 10%)}.band.c2{background:hsl(203 40% 10%)}.band.c3{background:hsl(354 42% 10%)}.band.c4{background:hsl(20 56% 10%)}.band.c5{background:hsl(336 42% 9%)}
+#curve .c5{flex:.42 0 62px}
 
 /* the rooms */
 .rooms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 14px;margin-top:22px}
@@ -91,10 +92,10 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
 
 <header class="band top">
   <h1>Βιβλίο πιστών</h1>
-  <p>Οι 40 πίστες του Candle Crypt: Melt, όπως φαίνονται στο παιχνίδι. Πάτα μία για να δεις τις λύσεις της να παίζουν και να γράψεις τι να αλλάξει.</p>
+  <p><span id="many"></span> του Candle Crypt: Melt, όπως φαίνονται στο παιχνίδι. Πάτα μία για να δεις τις λύσεις της να παίζουν και να γράψεις τι να αλλάξει.</p>
 </header>
 <figure id="curve"></figure>
-<p class="band cap">Κάθε κερί είναι μία πίστα και το ύψος του η δυσκολία της: πόσα βήματα δοκιμάζει κατά μέσο όρο κάποιος που ψάχνει στην τύχη, μέχρι να βρει την πρώτη λύση.</p>
+<p class="band cap">Κάθε κερί είναι μία πίστα και το ύψος του η δυσκολία της: πόσα βήματα δοκιμάζει κατά μέσο όρο κάποιος που ψάχνει στην τύχη, μέχρι να βρει την πρώτη λύση. Για να χωράνε και τα σφραγισμένα δωμάτια, τα ψηλά κεριά είναι κοντύτερα απ' όσο τους αναλογεί: διπλάσιο ύψος σημαίνει τετραπλάσια δυσκολία.</p>
 <main id="book"></main>
 <section class="band" id="notes">
   <h2>Οι σημειώσεις σου</h2>
@@ -146,44 +147,50 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
 <script src="../js/render.js"></script>
 <script>
 {
-  const GAME = '../index.html?unlock=all'; // where "play it" goes; #level-N is added
+  const GAME = '../index.html?unlock=all'; // where "play it" goes; #level-N or #room-N is added
   const $ = i => document.getElementById(i), el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
   const ABOUT = [
     'Κίνηση, κομμάτι κερί, τρύπα και σταγόνα. Κάθε στοιχείο έρχεται πρώτα μόνο του, σε εύκολη πίστα.',
     'Νέο στοιχείο: η αλυσίδα που ανοίγει το κάγκελο.',
     'Νέο στοιχείο: ο πυρσός. Τον ανάβει μόνο κερί στο «Medium», και η σκάλα ανοίγει όταν ανάψουν όλοι.',
     'Νέο στοιχείο: το μαγκάλι. Λιώνει μία φορά όλο το κερί που άφησες πίσω σου.',
-    'Τίποτα νέο, όλα μαζί.'
+    'Τίποτα νέο, όλα μαζί.',
+    'Ανοίγουν με 5, 10 και 15 ember. Δεν έχουν ember, skip ή δωρεάν hint. Οι τρεις δυσκολίες είναι επίτηδες μακριά η μία από την άλλη, για να διαλέξεις πόσο δύσκολα θα είναι τα επόμενα.'
   ];
   const FROM = {
     'first-steps': 'Draft 1, ίδια', 'too-tall': 'Draft 2, με μία σταγόνα παραπάνω', 'rekindled': 'Draft 4, ίδια',
     'reach-and-crawl': 'Draft 3, με ένα κομμάτι κερί και μία σταγόνα παραπάνω',
     'mind-your-head': 'Από το build 1', 'cold-water': 'Από το build 1', 'the-chain': 'Από το build 1'
   };
+  for (const id of ['reach-higher', 'damp-walls', 'not-too-small', 'twin-torches', 'there-and-back']) FROM[id] = 'Δυσκόλεψε στο build 4';
+  for (const id of ['both-sides', 'in-and-out', 'soaked', 'long-way-round', 'under-the-gate', 'easy-reach', 'one-chain-two-gates', 'crawlspace', 'cold-flame', 'close-quarters', 'ring-of-torches', 'deep-crossing',
+    'fire-and-water', 'boiling-point', 'double-burn', 'through-the-water', 'one-size-smaller', 'iron-throat', 'twice-through-fire', 'everything-at-once']) FROM[id] = 'Νέα στο build 4';
+  const GROUPS = [...CHAPTERS, { name: 'Sealed Rooms', levels: ROOMS }], hash = l => l.room ? '#room-' + (ROOMS.indexOf(l) + 1) : '#level-' + l.no, count = n => n === 1 ? '1 λύση' : n + ' λύσεις';
+  $('many').textContent = `Οι ${LEVELS.length} πίστες και τα ${ROOMS.length} σφραγισμένα δωμάτια`;
   const RATES = { easy: 'Πολύ εύκολη', good: 'Σωστή', hard: 'Πολύ δύσκολη' };
   const range = a => { const lo = Math.min(...a), hi = Math.max(...a); return lo === hi ? '' + lo : lo + '-' + hi; };
-  const info = LEVELS.map(l => { const r = Solve.all(l); return { list: r.list, hard: Math.round(r.effort) }; });
+  const info = ALL.map(l => { const r = Solve.all(l); return { list: r.list, hard: Math.round(r.effort) }; });
   const top = Math.max(...info.map(o => o.hard)), calm = Draw.calm;
 
   /* ---- the row of candles ---- */
-  CHAPTERS.forEach((c, ci) => {
-    const at = LEVELS.indexOf(c.levels[0]), all = c.levels.map((l, i) => info[at + i].hard), hi = all.lastIndexOf(Math.max(...all)); // only the hardest gets its number
+  GROUPS.forEach((c, ci) => {
+    const at = ALL.indexOf(c.levels[0]), all = c.levels.map((l, i) => info[at + i].hard), hi = all.lastIndexOf(Math.max(...all)); // only the hardest gets its number
     const row = el('div'), link = el('a', '', c.name); link.href = '#chapter-' + (ci + 1);
     c.levels.forEach((l, i) => {
       const n = info[at + i].hard, bar = el('i'), a = el('a', '', bar);
-      bar.style.height = n / top * 100 + '%'; if (i === hi) bar.append(el('b', '', '' + n));
-      a.href = '#level-' + (at + i + 1); a.title = `${at + i + 1}. ${l.name}: ${n}`; a.setAttribute('aria-label', a.title); row.append(a);
+      bar.style.height = Math.sqrt(n / top) * 100 + '%'; if (i === hi) bar.append(el('b', '', '' + n));
+      a.href = hash(l); a.title = `${l.no}. ${l.name}: ${n}`; a.setAttribute('aria-label', a.title); row.append(a);
     });
     $('curve').append(el('section', 'c' + ci, el('h3', '', link), row));
   });
 
   /* ---- the rooms ---- */
   const cards = [];
-  CHAPTERS.forEach((c, ci) => {
+  GROUPS.forEach((c, ci) => {
     const rooms = el('div', 'rooms');
     c.levels.forEach(l => {
-      const i = cards.length, o = info[i], pic = el('canvas'), a = el('a', 'room', pic, el('b', '', `${i + 1}. ${l.name}`), el('span', '', `${o.list.length} λύσεις, δυσκολία ${o.hard}`));
-      pic.setAttribute('aria-hidden', 'true'); a.href = '#level-' + (i + 1);
+      const i = cards.length, o = info[i], pic = el('canvas'), a = el('a', 'room', pic, el('b', '', `${l.no}. ${l.name}`), el('span', '', `${count(o.list.length)}, δυσκολία ${o.hard}`));
+      pic.setAttribute('aria-hidden', 'true'); a.href = hash(l);
       if (FROM[l.id]) a.append(el('span', 'from', FROM[l.id]));
       const mine = el('span', 'mine'); mine.hidden = true; a.append(mine);
       cards.push({ a, pic, mine }); rooms.append(a);
@@ -193,9 +200,9 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
   const slot = () => { const w = $('cv').clientWidth, h = $('cv').clientHeight; return { left: 0, top: h * .055, width: w, height: h * .925 }; };
   const still = (l, s) => ({ px: s.x, py: s.y, wax: s.wax, face: [0, 1], shake: 0, parts: [], gate: s.open ? 1 : 0, lid: s.torches ? 1 : 0 });
   function draw(i) { // one room per frame, so a slow phone can scroll meanwhile
-    if (i >= LEVELS.length) return;
+    if (i >= ALL.length) return;
     if (!$('d').open) { // the big view is using the canvas
-      const l = LEVELS[i], s = Rules.start(l), cv = $('cv'), { pic } = cards[i];
+      const l = ALL[i], s = Rules.start(l), cv = $('cv'), { pic } = cards[i];
       Draw.resize(); Draw.room(l, s, slot(), still(l, s), 1.3);
       pic.width = cv.width; pic.height = cv.height; pic.getContext('2d').drawImage(cv, 0, 0); i++;
     }
@@ -221,13 +228,13 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
     return { v: 'περνάει από την τρύπα', G: 'περνάει το κάγκελο' }[tile(l, b)] || '';
   }
   function pick(k) {
-    const l = LEVELS[cur]; states = [Rules.start(l)];
+    const l = ALL[cur]; states = [Rules.start(l)];
     for (const key of info[cur].list[k].path) states.push(Rules.step(l, states[states.length - 1], ...Rules.DIRS[key]).state);
     $('bars').replaceChildren(...states.map(s => { const i = el('i'); i.style.height = s.wax / Rules.MAX * 100 + '%'; return i; }));
     $('pos').max = states.length - 1; t = 0; running = false; tell();
   }
   function tell() {
-    const l = LEVELS[cur], n = states.length - 1, i = Math.round(t), s = states[i], e = i ? what(l, states[i - 1], s) : '';
+    const l = ALL[cur], n = states.length - 1, i = Math.round(t), s = states[i], e = i ? what(l, states[i - 1], s) : '';
     $('at').textContent = i ? `Βήμα ${i} από ${n}: κερί ${s.wax}, ${HEIGHT[Rules.tier(s.wax)]}${e ? '. ' + e[0].toUpperCase() + e.slice(1) : ''}.` : `Ξεκινά με ${s.wax} κερί, ${HEIGHT[Rules.tier(s.wax)]}. Οι στήλες δείχνουν πόσο κερί έχει σε κάθε βήμα.`;
     [...$('bars').children].forEach((b, k) => { b.className = k === i ? 'now' : k < i ? 'past' : ''; });
     $('pos').value = i; $('back1').disabled = i === 0; $('fwd1').disabled = i === n;
@@ -235,7 +242,7 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
   }
   function frame(ms) {
     if (!$('d').open) return;
-    const l = LEVELS[cur], n = states.length - 1, dt = Math.min(.1, (ms - was) / 1000 || 0), i0 = Math.round(t); was = ms;
+    const l = ALL[cur], n = states.length - 1, dt = Math.min(.1, (ms - was) / 1000 || 0), i0 = Math.round(t); was = ms;
     if (running) { t = Math.min(n, t + dt * 3); if (t >= n) running = false; if (Math.round(t) !== i0 || !running) tell(); }
     const at = calm.matches ? Math.round(t) : t, i = Math.min(n, Math.floor(at)), f = at - i, a = states[i], b = states[Math.min(n, i + 1)], m = Math.min(1, f * 1.5), g = m * m * (3 - 2 * m);
     const s = f === 0 ? a : g < .5 ? Object.assign({}, a, { trail: [...a.trail, [a.x, a.y]] }) : b, mix = (p, q) => p + (q - p) * g;
@@ -245,20 +252,20 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
     requestAnimationFrame(frame);
   }
   function show(i) {
-    const fresh = !$('d').open, l = LEVELS[i], o = info[i]; cur = i;
-    $('dn').textContent = `${i + 1}. ${l.name}`; $('prev').disabled = !i; $('next').disabled = i === LEVELS.length - 1;
+    const fresh = !$('d').open, l = ALL[i], o = info[i]; cur = i;
+    $('dn').textContent = `${l.no}. ${l.name}`; $('prev').disabled = !i; $('next').disabled = i === ALL.length - 1;
     const facts = [['λύσεις', o.list.length], ['βήματα', range(o.list.map(s => s.steps))], ['κερί στην αρχή', l.wax], ['κερί στο τέλος', range(o.list.map(s => s.wax))], ['δυσκολία', o.hard]];
     $('facts').replaceChildren(...facts.map(([k, v]) => el('div', '', el('dt', '', k), el('dd', 'sc', '' + v))));
     $('sol').replaceChildren(...o.list.map((s, k) => { const e = el('option', '', `${k + 1}. ${s.steps} βήματα, μένει ${s.wax} κερί${s.ember ? ', με το ember' : ''}${s.steps === l.par ? ', η πιο σύντομη' : ''}`); e.value = k; return e; }));
-    $('hint').textContent = l.hint; $('play').href = GAME + '#level-' + (i + 1);
+    $('hint').textContent = l.hint; $('play').href = GAME + hash(l);
     pick(0); fill(); status('');
     if (fresh) { $('pic').append($('cv')); $('d').showModal(); was = 0; requestAnimationFrame(frame); }
     $('d').scrollTop = 0;
   }
   const route = h => { try { history.replaceState(null, '', h || location.pathname + location.search); } catch (e) { /* the page works without it */ } };
-  const step = d => { const i = cur + d; if (i >= 0 && i < LEVELS.length) { route('#level-' + (i + 1)); show(i); } };
-  function follow() { const m = /^#level-(\d+)$/.exec(location.hash), i = m ? m[1] - 1 : -1; if (LEVELS[i]) show(i); else if ($('d').open) $('d').close(); }
-  $('d').addEventListener('close', () => { flush(); $('work').append($('cv')); if (/^#level-/.test(location.hash)) route(''); });
+  const step = d => { const i = cur + d; if (i >= 0 && i < ALL.length) { route(hash(ALL[i])); show(i); } };
+  function follow() { const i = ALL.findIndex(l => hash(l) === location.hash); if (i >= 0) show(i); else if ($('d').open) $('d').close(); }
+  $('d').addEventListener('close', () => { flush(); $('work').append($('cv')); if (/^#(level|room)-/.test(location.hash)) route(''); });
   $('d').addEventListener('click', e => { if (e.target === $('d')) $('d').close(); });
   $('shut').onclick = () => $('d').close(); $('prev').onclick = () => step(-1); $('next').onclick = () => step(1);
   $('sol').onchange = () => pick(+$('sol').value);
@@ -275,29 +282,29 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
   const status = s => { $('saved').textContent = s; };
   function local() { try { localStorage.setItem(KEY, JSON.stringify({ notes, dirty })); } catch (e) { /* no storage here */ } }
   function fill() { // the note of the level that is open; never touches the field while someone is typing in it
-    if (cur < 0) return; const n = notes[LEVELS[cur].id] || {};
+    if (cur < 0) return; const n = notes[ALL[cur].id] || {};
     [...$('rate').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.r === n.rate));
-    if (document.activeElement !== $('note') || $('note').dataset.of !== LEVELS[cur].id) { $('note').value = n.text || ''; $('note').dataset.of = LEVELS[cur].id; }
+    if (document.activeElement !== $('note') || $('note').dataset.of !== ALL[cur].id) { $('note').value = n.text || ''; $('note').dataset.of = ALL[cur].id; }
   }
   function marks() {
-    const have = LEVELS.map((l, i) => i).filter(i => !blank(notes[LEVELS[i].id]));
-    cards.forEach((c, i) => { const n = notes[LEVELS[i].id], none = blank(n); c.mine.hidden = none; if (!none) c.mine.textContent = RATES[n.rate] || 'Σημείωση'; });
+    const have = ALL.map((l, i) => i).filter(i => !blank(notes[ALL[i].id]));
+    cards.forEach((c, i) => { const n = notes[ALL[i].id], none = blank(n); c.mine.hidden = none; if (!none) c.mine.textContent = RATES[n.rate] || 'Σημείωση'; });
     $('notesP').textContent = have.length ? 'Ό,τι έγραψες στις πίστες. Τίποτα δεν αλλάζει μέχρι να πεις «πάμε».' : 'Δεν έγραψες τίποτα ακόμα. Πάτα μία πίστα και πες πώς σου φάνηκε. Οι σημειώσεις μαζεύονται εδώ.';
     $('copy').hidden = !have.length;
     $('list').replaceChildren(...have.map(i => {
-      const n = notes[LEVELS[i].id], a = el('a', '', el('b', '', `${i + 1}. ${LEVELS[i].name}`)); a.href = '#level-' + (i + 1);
+      const l = ALL[i], n = notes[l.id], a = el('a', '', el('b', '', `${l.no}. ${l.name}`)); a.href = hash(l);
       if (n.rate) a.append(el('br'), el('span', '', RATES[n.rate] || '')); if (n.text) a.append(el('p', '', n.text)); return el('li', '', a);
     }));
   }
   function change(part) {
-    const id = LEVELS[cur].id; notes[id] = Object.assign({ rate: '', text: '' }, notes[id], part);
+    const id = ALL[cur].id; notes[id] = Object.assign({ rate: '', text: '' }, notes[id], part);
     if (!dirty.includes(id)) dirty.push(id);
     local(); marks(); status(db ? 'Αποθηκεύεται…' : 'Αποθηκεύτηκε σε αυτή τη συσκευή.');
     clearTimeout(timer); timer = setTimeout(flush, 700);
   }
   async function flush() { // one write at a time
     clearTimeout(timer); if (!ready || busy || !dirty.length) return;
-    busy = true; const id = dirty[0], n = notes[id], sent = JSON.stringify(n), no = LEVELS.findIndex(l => l.id === id) + 1;
+    busy = true; const id = dirty[0], n = notes[id], sent = JSON.stringify(n), no = ALL.find(l => l.id === id).no;
     try {
       const doc = db.doc('notes/' + id);
       if (blank(n)) await doc.delete(); else await doc.set({ level: no, rate: n.rate, text: n.text, at: Date.now() });
@@ -315,10 +322,10 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
       notes = now; ready = true; local(); marks(); fill(); flush();
     }, () => { ready = false; });
   }
-  $('rate').append(...Object.entries(RATES).map(([k, v]) => { const b = el('button', 'btn', v); b.id = 'rate-' + k; b.dataset.r = k; b.onclick = () => { change({ rate: (notes[LEVELS[cur].id] || {}).rate === k ? '' : k }); fill(); }; return b; }));
+  $('rate').append(...Object.entries(RATES).map(([k, v]) => { const b = el('button', 'btn', v); b.id = 'rate-' + k; b.dataset.r = k; b.onclick = () => { change({ rate: (notes[ALL[cur].id] || {}).rate === k ? '' : k }); fill(); }; return b; }));
   $('note').oninput = () => change({ text: $('note').value });
   $('copy').onclick = async () => {
-    const text = LEVELS.map((l, i) => [i + 1, l.name, notes[l.id]]).filter(([, , n]) => !blank(n)).map(([i, name, n]) => `${i}. ${name}: ${[RATES[n.rate], n.text].filter(Boolean).join('. ')}`).join('\n');
+    const text = ALL.map(l => [l.no, l.name, notes[l.id]]).filter(([, , n]) => !blank(n)).map(([i, name, n]) => `${i}. ${name}: ${[RATES[n.rate], n.text].filter(Boolean).join('. ')}`).join('\n');
     try { await navigator.clipboard.writeText(text); $('copied').textContent = 'Αντιγράφηκαν.'; } catch (e) { $('copied').textContent = 'Ο browser δεν το επέτρεψε. Διάλεξέ τες με το χέρι.'; }
     setTimeout(() => { $('copied').textContent = ''; }, 3000);
   };

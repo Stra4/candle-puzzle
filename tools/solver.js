@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* Candle Crypt: Melt — © 2026 Zengrove Games. All rights reserved.
-   Checks every level. No level goes in without passing.
+   Checks every level and every Sealed Room. None goes in without passing.
 
      node tools/solver.js            table of all levels, then the verdict
      node tools/solver.js too-tall   every solution of one level
@@ -12,10 +12,11 @@
    a position is lost, needs on average before the first solution. It is our difficulty number. */
 const R = require('../js/rules.js');
 const Solve = require('../js/solve.js');
-const { LEVELS, CHAPTERS } = require('../js/levels.js');
+const { LEVELS, CHAPTERS, ROOMS, ALL } = require('../js/levels.js');
 
 // how many solutions a level may have, by chapter: many at first, few at the end
-const BAND = [[3, 9], [3, 9], [3, 9], [3, 7], [2, 5]];
+const BAND = [[3, 9], [3, 9], [3, 9], [3, 7], [2, 5], [1, 4]];
+const PLAIN_ROOMS = 2; // the first Sealed Rooms use only wax, water and holes, the next ones the chain and the gate too
 
 function lint(l) {
   const bad = [], m = l.map, h = m.length, flat = m.join(''), count = c => flat.split(c).length - 1;
@@ -24,7 +25,8 @@ function lint(l) {
   if (m.some(r => r.length !== 7) || h > 10) bad.push('size over 7x10');
   if (m.some((r, y) => r[0] !== '#' || r[6] !== '#' || ((!y || y === h - 1) && r !== '#######'))) bad.push('open border');
   if (count('@') !== 1 || count('E') !== 1) bad.push('needs one start and one exit');
-  if (count('*') !== 1) bad.push('needs one ember');
+  if (count('*') !== (l.room ? 0 : 1)) bad.push(l.room ? 'a sealed room has no ember' : 'needs one ember');
+  if (l.room && (ROOMS.indexOf(l) < PLAIN_ROOMS ? /[LGtb]/ : /[tb]/).test(flat)) bad.push('something this sealed room should not have');
   if (count('G') && !count('L')) bad.push('gate without chain');
   m.forEach((r, y) => [...r].forEach((c, x) => {
     if (c !== 'v' && c !== 'G') return;
@@ -41,6 +43,14 @@ function replay(l, s) {
   let st = R.start(l);
   for (const k of s.path) { const r = R.step(l, st, ...R.DIRS[k]); if (!r.state) return false; st = r.state; }
   return !!st.win && st.wax === s.wax && st.steps === s.steps && st.ember === s.ember;
+}
+
+// wax, water, chains, torches and braziers that no solution touches: they would only be decoration
+function idle(l, list) {
+  const left = new Set();
+  l.map.forEach((row, y) => [...row].forEach((c, x) => { if ('odvLGtb'.includes(c)) left.add(x + ',' + y); }));
+  for (const s of list) { let st = R.start(l); for (const k of s.path) { st = R.step(l, st, ...R.DIRS[k]).state; if (!['short', 'unlit'].includes(st.event)) left.delete(st.x + ',' + st.y); } }
+  return [...left].map(p => { const [x, y] = p.split(','); return l.map[y][x] + ' at ' + p; });
 }
 
 // the same count with no shortcuts at all
@@ -62,13 +72,14 @@ function check(l) {
   if (!r.list.every(s => replay(l, s))) bad.push('a solution does not play back');
   if (r.wins < lo || r.wins > hi) bad.push(`${r.wins} solutions, chapter ${l.chapter + 1} wants ${lo}-${hi}`);
   if (Math.min(...steps) !== l.par) bad.push(`par is ${l.par}, fewest steps ${Math.min(...steps)}`);
-  if (!out.embers) bad.push('no solution takes the ember');
+  if (!out.embers && !l.room) bad.push('no solution takes the ember');
+  const spare = idle(l, r.list); if (spare.length && !l.trap) bad.push('never used: ' + spare.join('; '));
   if (l.easy && (Math.min(...left) < 2 || r.wins < 2)) bad.push('easy level without wax to spare');
   return out;
 }
 
 const range = a => { const lo = Math.min(...a), hi = Math.max(...a); return lo === hi ? '' + lo : lo + '-' + hi; };
-const args = process.argv.slice(2), one = LEVELS.find(l => l.id === args[0]);
+const args = process.argv.slice(2), one = ALL.find(l => l.id === args[0]);
 
 if (one) {
   const { r, bad } = check(one);
@@ -78,7 +89,7 @@ if (one) {
   process.exit(bad.length ? 1 : 0);
 }
 
-const rows = LEVELS.map(check), ids = new Set(), names = new Set();
+const rows = ALL.map(check), ids = new Set(), names = new Set();
 for (const o of rows) {
   if (ids.has(o.l.id)) o.bad.push('id used twice'); ids.add(o.l.id);
   if (names.has(o.l.name)) o.bad.push('name used twice'); names.add(o.l.name);
@@ -86,7 +97,10 @@ for (const o of rows) {
 // a chapter may start easy again, but inside it the effort must not drop by much
 for (let i = 1; i < rows.length; i++) {
   const a = rows[i - 1], b = rows[i];
-  if (a.l.chapter === b.l.chapter && b.r.effort < a.r.effort * .55) b.bad.push('much easier than the level before it');
+  if (a.l.chapter !== b.l.chapter) continue;
+  if (b.r.effort < a.r.effort * .55) b.bad.push('much easier than the level before it');
+  // the first six levels teach one thing each, and The Last Flame is the end of the story: they keep their places
+  if (i > 6 && a.l !== CHAPTERS[a.l.chapter]?.levels[0] && i !== LEVELS.length - 1 && b.r.effort < a.r.effort - .5) b.bad.push('easier than the level before it');
 }
 if (args.includes('--plain')) for (const o of rows) { const n = plain(o.l); if (n !== o.r.wins) o.bad.push(`plain count says ${n}`); }
 
@@ -94,11 +108,11 @@ const md = args.includes('--md');
 if (md) console.log('| # | Πίστα | Αρχή | Λύσεις | Βήματα | Κερί στο τέλος | Δυσκολία |\n|---|---|---|---|---|---|---|');
 rows.forEach((o, i) => {
   const { l, r, bad } = o;
-  if (md) return console.log(`| ${i + 1} | ${l.name} | ${l.wax} | ${r.wins} | ${range(o.steps)} | ${range(o.left)} | ${Math.round(r.effort)} |`);
-  if (i % 8 === 0) console.log(`\n${CHAPTERS[l.chapter].name}\n` + ' #  level                  start  solutions  steps  wax left  with ember  effort');
-  console.log([String(i + 1).padStart(2) + '  ' + l.name.padEnd(22), String(l.wax).padStart(5), String(r.wins).padStart(9),
+  if (md) return console.log(`| ${l.no} | ${l.name} | ${l.wax} | ${r.wins} | ${range(o.steps)} | ${range(o.left)} | ${Math.round(r.effort)} |`);
+  if (!i || rows[i - 1].l.chapter !== l.chapter) console.log(`\n${l.room ? 'Sealed Rooms' : CHAPTERS[l.chapter].name}\n` + ' #  level                  start  solutions  steps  wax left  with ember  effort');
+  console.log([String(l.no).padStart(3) + ' ' + l.name.padEnd(22), String(l.wax).padStart(5), String(r.wins).padStart(9),
     (o.steps ? range(o.steps) : '-').padStart(7), (o.left ? range(o.left) : '-').padStart(8), String(o.embers || 0).padStart(10), r.effort.toFixed(0).padStart(9)].join(' ') + (bad.length ? '   FAILED: ' + bad.join(', ') : ''));
 });
 const failed = rows.filter(o => o.bad.length);
-if (!md) console.log(failed.length ? `\n${failed.length} LEVELS FAILED` : `\nALL ${rows.length} LEVELS PASSED`);
+if (!md) console.log(failed.length ? `\n${failed.length} LEVELS FAILED` : `\nALL ${LEVELS.length} LEVELS AND ${ROOMS.length} SEALED ROOMS PASSED`);
 process.exit(failed.length ? 1 : 0);
