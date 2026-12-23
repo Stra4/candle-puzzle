@@ -325,7 +325,7 @@ const Draw = (() => {
   // gap is the free part of the page between the name and the buttons
   function title(now, flame, gap) {
     th = THEMES[0]; fire = flame || fire;
-    const w = gap.width * dpr, h = gap.height * dpr, sc = Math.min(W > H ? H / 190 : H / 320, h / 96, w / 62);
+    const w = gap.width * dpr, h = gap.height * dpr, sc = Math.max(0.5, Math.min(W > H ? H / 190 : H / 320, h / 96, w / 62)); // never 0: in a tiny window there is no free part
     const cx = Math.round((gap.left + gap.width / 2) * dpr), fy = Math.round((gap.top + gap.height / 2) * dpr + 13 * sc);
     backdrop('title', null, sc, cx, fy);
     c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(-cx / sc, 15, W / sc, H);

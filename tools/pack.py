@@ -38,10 +38,16 @@ def files(*folders):
     return sorted(f for d in folders for f in (ROOT / d).iterdir() if f.is_file())
 
 
+def game_page():
+    # the link preview belongs to our own address only
+    return ''.join(l for l in read('index.html').splitlines(True) if 'property="og:' not in l and 'name="twitter:' not in l)
+
+
 def make_zip(kind):
-    page = swap(read('index.html'), ('data-ads="none"', f'data-ads="{kind}"'))
+    page = swap(game_page(), ('data-ads="none"', f'data-ads="{kind}"'))
     out = DIST / ('melt.zip' if kind == 'none' else f'melt-{kind}.zip')
     inside = [ROOT / 'manifest.webmanifest', *files('css', 'js', 'fonts', 'icons')]
+    inside.remove(ROOT / 'icons' / 'share.jpg')
     DIST.mkdir(exist_ok=True)
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
         z.writestr('index.html', page)
@@ -65,7 +71,7 @@ def preview():
     head = ''.join(f'<link rel="{r}" href="{h}">\n' for r, h in [
         ('manifest', 'manifest.webmanifest'), ('icon', 'icons/icon-192.png'), ('apple-touch-icon', 'icons/icon-192.png')])
     style = '--claude-color:#efe3d0;--claude-background:#33223a;--claude-radius:12px;--claude-height:46px'
-    game = swap(read('index.html'), (head, ''), ('</title>', '</title>' + SEARCH % ABOUT_GAME),
+    game = swap(game_page(), (head, ''), ('</title>', '</title>' + SEARCH % ABOUT_GAME),
                 ('<body data-screen="title"', '<body data-unlock="all" data-screen="title"'),
                 ('    <div class="row" id="pauseB">', f'    <claude-share style="{style}"></claude-share><claude-comment style="{style}"></claude-comment>\n    <div class="row" id="pauseB">'))
     make_folder('preview', game, files('css', 'js', 'fonts'))

@@ -225,10 +225,20 @@ async function layout(browser, name, width, height, touch, notch) {
   await p.context().close();
 }
 
+// a window with no room left for the candle must not freeze the title
+async function tiny(browser) {
+  for (const [width, height] of [[300, 300], [250, 250], [400, 200]]) {
+    const c = await browser.newContext({ viewport: { width, height } }), p = await c.newPage(); p.goto(URL).catch(() => {});
+    const alive = p.waitForFunction(() => document.querySelector('#version').textContent && new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))).then(() => true, () => false);
+    const fine = await Promise.race([alive, new Promise(r => setTimeout(r, 6000, false))]);
+    ok(fine, `title freezes at ${width}x${height}`); if (!fine) return; await c.close();
+  }
+}
+
 (async () => {
   await new Promise(r => server.listen(0, '127.0.0.1', r)); URL = `http://127.0.0.1:${server.address().port}/`;
   // the parts do not depend on each other: as many at a time as there are processors, the long ones first
-  const parts = [['guided', guided], ['ads', ads], ...SIZES.map(s => [s[0], b => layout(b, ...s)]), ['progress', progress], ['touch', touch], ['controls', controls], ['crazy', crazy], ['hints', hints]];
+  const parts = [['guided', guided], ['ads', ads], ...SIZES.map(s => [s[0], b => layout(b, ...s)]), ['progress', progress], ['touch', touch], ['controls', controls], ['crazy', crazy], ['hints', hints], ['tiny', tiny]];
   const only = process.env.ONLY && process.env.ONLY.split(','), todo = parts.filter(([n]) => !only || only.includes(n));
   await Promise.all(Array.from({ length: Math.min(6, os.cpus().length) }, async () => {
     const b = await chromium.launch();

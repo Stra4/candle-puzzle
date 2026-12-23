@@ -23,6 +23,7 @@ Plain HTML, CSS and JavaScript: open `index.html` in a browser. No libraries, no
 | `tools/solver.js` | Checks every level: `node tools/solver.js`, or `node tools/solver.js <id>` to list solutions |
 | `tools/book.html` | The level book: every room, its numbers and its solutions played back. Open it through a local web server |
 | `tools/pack.py` | Packs the game for a website, with or without ads |
+| `tools/share.js` | Makes `icons/share.jpg`, the picture chats show next to the link |
 | `tests/play.js` | Plays the whole game in a real browser: `node tests/play.js [screenshot folder]` |
 | `fonts/`, `icons/`, `manifest.webmanifest` | Font (OFL), home screen icons, home screen settings |
 
