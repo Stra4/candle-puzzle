@@ -16,7 +16,8 @@ const { LEVELS, CHAPTERS, ROOMS, ALL } = require('../js/levels.js');
 
 // how many solutions a level may have, by chapter: many at first, few at the end
 const BAND = [[3, 9], [3, 9], [3, 9], [3, 7], [2, 5], [1, 4]];
-const PLAIN_ROOMS = 2; // the first Sealed Rooms use only wax, water and holes, the next ones the chain and the gate too
+// what a Sealed Room may hold besides wax, water and holes, by its place: first the chain, then torches, then braziers
+const roomHas = i => i < 2 ? '' : i < 5 ? 'LG' : i < 7 ? 'LGt' : 'LGtb';
 
 function lint(l) {
   const bad = [], m = l.map, h = m.length, flat = m.join(''), count = c => flat.split(c).length - 1;
@@ -26,7 +27,7 @@ function lint(l) {
   if (m.some((r, y) => r[0] !== '#' || r[6] !== '#' || ((!y || y === h - 1) && r !== '#######'))) bad.push('open border');
   if (count('@') !== 1 || count('E') !== 1) bad.push('needs one start and one exit');
   if (count('*') !== (l.room ? 0 : 1)) bad.push(l.room ? 'a sealed room has no ember' : 'needs one ember');
-  if (l.room && (ROOMS.indexOf(l) < PLAIN_ROOMS ? /[LGtb]/ : /[tb]/).test(flat)) bad.push('something this sealed room should not have');
+  if (l.room && [...'LGtb'].some(c => count(c) && !roomHas(ROOMS.indexOf(l)).includes(c))) bad.push('something this sealed room should not have');
   if (count('G') && !count('L')) bad.push('gate without chain');
   m.forEach((r, y) => [...r].forEach((c, x) => {
     if (c !== 'v' && c !== 'G') return;

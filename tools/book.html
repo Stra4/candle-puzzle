@@ -35,7 +35,7 @@ a{color:inherit;text-decoration:none}
 #curve div a:hover i,#curve div a:focus-visible i{background:var(--amber)}
 .c0{background:hsl(285 24% 17%)}.c1{background:hsl(34 36% 16%)}.c2{background:hsl(203 40% 17%)}.c3{background:hsl(354 42% 17%)}.c4{background:hsl(20 60% 18%)}.c5{background:hsl(336 45% 17%)}
 .band.c0{background:hsl(285 24% 11%)}.band.c1{background:hsl(34 32% 10%)}.band.c2{background:hsl(203 40% 10%)}.band.c3{background:hsl(354 42% 10%)}.band.c4{background:hsl(20 56% 10%)}.band.c5{background:hsl(336 42% 9%)}
-#curve .c5{flex:.42 0 62px}
+#curve .c5{flex:1.1}
 
 /* the rooms */
 .rooms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 14px;margin-top:22px}
@@ -155,7 +155,7 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
     'Νέο στοιχείο: ο πυρσός. Τον ανάβει μόνο κερί στο «Medium», και η σκάλα ανοίγει όταν ανάψουν όλοι.',
     'Νέο στοιχείο: το μαγκάλι. Λιώνει μία φορά όλο το κερί που άφησες πίσω σου.',
     'Τίποτα νέο, όλα μαζί.',
-    'Ανοίγουν με 5, 10 και 15 ember. Δεν έχουν ember, skip ή δωρεάν hint. Οι τρεις δυσκολίες είναι επίτηδες μακριά η μία από την άλλη, για να διαλέξεις πόσο δύσκολα θα είναι τα επόμενα.'
+    'Ένα ανοίγει κάθε 5 ember, το τελευταίο στα 60. Δεν έχουν ember, skip ή δωρεάν hint. Από το IV η δυσκολία ανεβαίνει σταδιακά: πρώτα αλυσίδα, από το VI πυρσός, από το VIII μαγκάλι, και στο XII όλα μαζί.'
   ];
   const FROM = {
     'first-steps': 'Draft 1, ίδια', 'too-tall': 'Draft 2, με μία σταγόνα παραπάνω', 'rekindled': 'Draft 4, ίδια',
@@ -165,6 +165,7 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
   for (const id of ['reach-higher', 'damp-walls', 'not-too-small', 'twin-torches', 'there-and-back']) FROM[id] = 'Δυσκόλεψε στο build 4';
   for (const id of ['both-sides', 'in-and-out', 'soaked', 'long-way-round', 'under-the-gate', 'easy-reach', 'one-chain-two-gates', 'crawlspace', 'cold-flame', 'close-quarters', 'ring-of-torches', 'deep-crossing',
     'fire-and-water', 'boiling-point', 'double-burn', 'through-the-water', 'one-size-smaller', 'iron-throat', 'twice-through-fire', 'everything-at-once']) FROM[id] = 'Νέα στο build 4';
+  ROOMS.slice(3).forEach(l => { FROM[l.id] = 'Νέο στο build 5'; });
   const GROUPS = [...CHAPTERS, { name: 'Sealed Rooms', levels: ROOMS }], hash = l => l.room ? '#room-' + (ROOMS.indexOf(l) + 1) : '#level-' + l.no, count = n => n === 1 ? '1 λύση' : n + ' λύσεις';
   $('many').textContent = `Οι ${LEVELS.length} πίστες και τα ${ROOMS.length} σφραγισμένα δωμάτια`;
   const RATES = { easy: 'Πολύ εύκολη', good: 'Σωστή', hard: 'Πολύ δύσκολη' };

@@ -14,10 +14,10 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 DIST = ROOT / 'dist'
 GAME_PAGE = 'https://claude.ai/artifact/7Q2iUND6qA3jDZVu1ZhF62'  # where the level book sends you to play a level
 SEARCH = '\n<meta name="claude:search" content="%s">'
-ABOUT_GAME = ('Candle Crypt: Melt, a turn-based browser puzzle game with 60 levels in five chapters and three sealed rooms. You lead a candle through crypt rooms '
+ABOUT_GAME = ('Candle Crypt: Melt, a turn-based browser puzzle game with 60 levels in five chapters and twelve sealed rooms. You lead a candle through crypt rooms '
               'by swipe, drag or keyboard; each step melts it, hardened wax blocks the way back, and its height decides which holes, chains and '
               'torches it can use. Dark stone lit by a warm flame, with hints, achievements and flame colours. Similar to one-line path puzzles and Sokoban.')
-ABOUT_BOOK = ('Level book for the browser puzzle game Candle Crypt: Melt. It shows all 60 levels and three sealed rooms drawn as in the game, in five chapters and a section of their own, under a row of '
+ABOUT_BOOK = ('Level book for the browser puzzle game Candle Crypt: Melt. It shows all 60 levels and twelve sealed rooms drawn as in the game, in five chapters and a section of their own, under a row of '
               'candles whose height is the difficulty of each level. Tap a room to watch every solution step by step and to leave a note about it. '
               'Dark stone and warm flames, text in Greek.')
 

@@ -15,6 +15,7 @@ const Store = (() => {
     open: {},          // level id: 1 if it was already open when build 4 put new levels before it
     stats: {},         // counters for the achievements
     got: {},           // achievement id: 1
+    kept: {},          // flame colour: 1 if it was earned when something else still gave it
     flame: 'orange', music: true, clock: false
   };
   // the playing order until build 3
@@ -38,6 +39,7 @@ const Store = (() => {
       data.hints = Math.max(0, Math.min(data.embers, 3 + Math.floor(LEVELS.filter(l => data.flames[l.id] & 2).length / STEP)));
       BEFORE.forEach((id, i) => { if (i && (data.flames[BEFORE[i - 1]] & 1 || data.skipped[BEFORE[i - 1]])) data.open[id] = 1; });
     }
+    if (plain(old) && !plain(old.kept) && data.got.sunset) data.kept.black = 1; // until build 4 the black flame was for speed
   }
   const save = () => { try { box.setItem(KEY, JSON.stringify(data)); } catch (e) { /* play on without saving */ } };
   try { read(window.localStorage); } catch (e) { /* storage blocked */ }

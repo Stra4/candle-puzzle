@@ -47,7 +47,8 @@ const Ach = (() => {
     ['own', 'On Your Own', 'Solve 20 levels without ever using a hint there', 20, with_(16)],
     ['quick', 'Quick Wick', 'Solve a level in under 10 seconds', 1, () => LEVELS.some(l => (Store.get('time')[l.id] || 99) < 10) ? 1 : 0],
     ['race', 'Race the Dark', `Best times of one chapter under ${UI.clock(CHAPTER)} together`, 1, () => CHAPTERS.some(c => under(c.levels, CHAPTER)) ? 1 : 0],
-    ['sunset', 'Faster Than the Sunset', `Best times of all ${all} levels under ${UI.clock(GAME)} together`, 1, () => under(LEVELS, GAME) ? 1 : 0, 'black'],
+    ['sunset', 'Faster Than the Sunset', `Best times of all ${all} levels under ${UI.clock(GAME)} together`, 1, () => under(LEVELS, GAME) ? 1 : 0],
+    ['sealed', 'Nothing Left Sealed', `Solve all ${ROOMS.length} Sealed Rooms`, ROOMS.length, () => ROOMS.filter(l => flames(l) & 1).length, 'black'],
     ['burnt', 'Burnt Out', 'Run out of wax for the first time', 1, stat('burnt')],
     ['lamps', 'Lamplighter', 'Light 50 torches', 50, stat('torch')],
     ['walk', 'The Long Walk', 'Take 1,000 steps', 1000, stat('steps')]
@@ -63,7 +64,7 @@ const Ach = (() => {
       if (fresh.length) Store.save();
       return fresh;
     },
-    has: id => id === 'orange' || DEFS.some(d => d.flame === id && Store.get('got')[d.id]),
+    has: id => id === 'orange' || !!Store.get('kept')[id] || DEFS.some(d => d.flame === id && Store.get('got')[d.id]),
     source: id => DEFS.find(d => d.flame === id),
     flame: id => FLAMES.find(f => f.id === id) || FLAMES[0]
   };

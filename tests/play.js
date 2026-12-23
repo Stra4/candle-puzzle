@@ -141,7 +141,7 @@ async function moved(browser) {
   let p = await load(save(16, 12, 14));
   ok(await store(p, 'hints') === 5, 'hints: 3 and one for every five embers, not all 14'); ok(await store(p, 'embers') === 14, 'the old field keeps its value');
   ok((await text(p, '#lSum')).startsWith(String(12 * 3 + 4 * 2)), 'all flames are there'); ok((await store(p, 'time'))['first-steps'] === 4.2 && await store(p, 'flame') === 'black', 'times and the black flame are kept');
-  ok(await p.locator('.seal:not([disabled])').count() === 2, '12 embers open two rooms at once'); ok(await p.locator('.seal .need').last().textContent() === '15', 'the third says what it needs');
+  ok(await p.locator('.seal:not([disabled])').count() === 2, '12 embers open two rooms at once'); ok(await p.locator('.seal .need').first().textContent() === '15', 'the third says what it needs');
   ok(await p.isEnabled(card('first-light')), 'the level that was next is still open, though new ones came before it'); ok(await p.isEnabled(card('both-sides')) && await p.isEnabled(card('under-the-gate')), 'and so are the new ones on the way');
   ok(await p.isDisabled(card('light-then-crawl')), 'but not what comes later'); ok(await p.locator('.lv.done').count() === 16, 'solved levels stay solved');
   // into a room: no ember, no free hint, no skip, a flame outside the total
@@ -150,7 +150,7 @@ async function moved(browser) {
   await p.click('#lamp'); ok(await p.isHidden('#hFree') && await p.isHidden('#hSkip') && await p.isEnabled('#hUse'), 'only your own hints in a room'); await p.click('#hUse'); ok((await text(p, '#hint')) === 'Follow the light.' && await store(p, 'hints') === 4, 'a hint works in a room');
   await p.keyboard.press('r'); await keys(p, s); await ended(p); ok((await text(p, '#endT')) === 'Unsealed' && await p.locator('#endF svg').count() === 1 && await p.locator('#endE *').count() === 0, 'a room gives one flame');
   await p.click('#endB .main'); ok((await text(p, '#lvname')) === 'Both Sides', 'after a room the levels go on'); await p.keyboard.press('Escape'); await p.click('#sLevels');
-  ok((await text(p, '#lSum')) === sum && /1 \/ 3$/.test(await text(p, '.c5 h3')), 'the flame of a room is counted on its own'); await p.context().close();
+  ok((await text(p, '#lSum')) === sum && new RegExp('1 / ' + ROOMS.length + '$').test(await text(p, '.c5 h3')), 'the flame of a room is counted on its own'); await p.context().close();
   p = await load(save(16, 12, 1)); ok(await store(p, 'hints') === 1, 'someone who had one ember left has one hint'); await p.context().close();
   // the fifth ember: a hint, the seal, and the way into the room
   p = await load(save(9, 4, 5, { got: {} })); ok(await store(p, 'hints') === 3, 'four embers bring nothing extra'); ok(await p.isDisabled(card('sealed-1')), 'the first room is sealed');
@@ -158,6 +158,19 @@ async function moved(browser) {
   ok(/\+1 hint.*Room I melts/.test(await text(p, '#endE')) && await store(p, 'hints') === 4, 'the fifth ember'); await p.click('#endB .warm'); ok((await text(p, '#lvname')) === ROOMS[0].name, 'the button leads into the room');
   await p.keyboard.press('Escape'); await p.click('#sLevels'); await p.click(card('too-tall')); await keys(p, best(LEVELS[4]).ember.path); await ended(p); ok(await store(p, 'hints') === 4 && await p.locator('#endE *').count() === 0, 'the same ember counts once');
   await p.context().close();
+}
+
+// the black flame: for every Sealed Room, and still there for whoever earned it by being fast before build 5
+async function sealed(browser) {
+  const save = (rooms, more) => JSON.stringify({ done: {}, sound: false, music: false, hints: 3, flames: Object.fromEntries([...LEVELS.map(l => [l.id, 3]), ...ROOMS.slice(0, rooms).map(l => [l.id, 1])]), got: {}, ...more });
+  const load = async s => { const p = await page(browser, 'sealed', { before: p => p.addInitScript(s => { if (!localStorage.length) localStorage.setItem('candlecrypt.melt.v1', s); }, s) }); return p; };
+  const black = p => p.evaluate(() => Ach.has('black'));
+  let p = await load(save(ROOMS.length - 1, {})), l = ROOMS[ROOMS.length - 1];
+  ok(!await black(p), 'one room is missing, no black flame'); await p.click('#tLevels'); ok(await p.locator('.seal:not([disabled])').count() === ROOMS.length, 'all embers open all rooms');
+  await p.click(card(l.id)); await keys(p, Solve.all(l).list[0].path); await ended(p); ok(await black(p) && (await store(p, 'got')).sealed === 1, 'the last room brings the black flame'); await p.context().close();
+  p = await load(save(0, { got: { sunset: 1 }, flame: 'black' })); ok(await black(p) && (await store(p, 'flame')) === 'black', 'earned before build 5: kept');
+  await p.click('#tLevels'); await p.click('.lv >> nth=0'); await keys(p, Solve.all(LEVELS[0]).list[0].path); await ended(p); await p.reload(); ok(await black(p), 'and still there after saving'); await p.context().close();
+  p = await load(save(0, { kept: {}, got: { sunset: 1 } })); ok(!await black(p), 'from now on speed does not bring it'); await p.context().close();
 }
 
 // every hint on every level, from the start to the end, for each of the three flames
@@ -280,7 +293,7 @@ async function tiny(browser) {
 (async () => {
   await new Promise(r => server.listen(0, '127.0.0.1', r)); URL = `http://127.0.0.1:${server.address().port}/`;
   // the parts do not depend on each other: as many at a time as there are processors, the long ones first
-  const parts = [['guided', b => guided(b, 0)], ['guided2', b => guided(b, 1)], ['moved', moved], ['ads', ads], ...SIZES.map(s => [s[0], b => layout(b, ...s)]), ['progress', progress], ['touch', touch], ['controls', controls], ['crazy', crazy], ['hints', hints], ['tiny', tiny]];
+  const parts = [['guided', b => guided(b, 0)], ['guided2', b => guided(b, 1)], ['moved', moved], ['sealed', sealed], ['ads', ads], ...SIZES.map(s => [s[0], b => layout(b, ...s)]), ['progress', progress], ['touch', touch], ['controls', controls], ['crazy', crazy], ['hints', hints], ['tiny', tiny]];
   const only = process.env.ONLY && process.env.ONLY.split(','), todo = parts.filter(([n]) => !only || only.includes(n));
   await Promise.all(Array.from({ length: Math.min(6, os.cpus().length) }, async () => {
     const b = await chromium.launch();

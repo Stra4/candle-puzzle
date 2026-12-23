@@ -1,6 +1,6 @@
 # Candle Crypt: Melt
 
-A turn-based puzzle in the world of Candle Crypt, by Zengrove Games. Every step melts you. 60 levels in 5 chapters, and 3 Sealed Rooms.
+A turn-based puzzle in the world of Candle Crypt, by Zengrove Games. Every step melts you. 60 levels in 5 chapters, and 12 Sealed Rooms.
 
 Plain HTML, CSS and JavaScript: open `index.html` in a browser. No libraries, no build step.
 
