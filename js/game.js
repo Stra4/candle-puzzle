@@ -217,7 +217,7 @@
     const n = (gain.count - 1) % STEP + 1, full = n === STEP, room = gain.room, coming = ROOMS[Math.ceil(gain.count / STEP) - 1], left = STEP - n;
     const row = el('div', 'five', ...Array.from({ length: STEP }, (x, i) => icon('ember', (i < n ? 'lit' : '') + (i === n - 1 ? ' in' : ''))));
     row.setAttribute('role', 'img'); row.setAttribute('aria-label', `${n} of ${STEP} embers`);
-    if (full && room) row.append(el('span', 'door', el('b', '', room.no), icon('seal', 'melt')));
+    if (full && room) row.append(el('span', 'door', el('b', room.no.length > 3 ? 'long' : '', room.no), icon('seal', 'melt')));
     box.append(row, el('p', '', full ? el('b', '', '+1 hint') : '', full ? (room ? `. The seal of Room ${room.no} melts.` : '.') : `${left} more for a hint` + (coming ? ` and Sealed Room ${coming.no}.` : '.')));
   }
 

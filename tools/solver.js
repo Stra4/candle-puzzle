@@ -110,8 +110,8 @@ if (md) console.log('| # | Πίστα | Αρχή | Λύσεις | Βήματα |
 rows.forEach((o, i) => {
   const { l, r, bad } = o;
   if (md) return console.log(`| ${l.no} | ${l.name} | ${l.wax} | ${r.wins} | ${range(o.steps)} | ${range(o.left)} | ${Math.round(r.effort)} |`);
-  if (!i || rows[i - 1].l.chapter !== l.chapter) console.log(`\n${l.room ? 'Sealed Rooms' : CHAPTERS[l.chapter].name}\n` + ' #  level                  start  solutions  steps  wax left  with ember  effort');
-  console.log([String(l.no).padStart(3) + ' ' + l.name.padEnd(22), String(l.wax).padStart(5), String(r.wins).padStart(9),
+  if (!i || rows[i - 1].l.chapter !== l.chapter) console.log(`\n${l.room ? 'Sealed Rooms' : CHAPTERS[l.chapter].name}\n` + '  #  level                  start  solutions  steps  wax left  with ember  effort');
+  console.log([String(l.no).padStart(4) + ' ' + l.name.padEnd(22), String(l.wax).padStart(5), String(r.wins).padStart(9),
     (o.steps ? range(o.steps) : '-').padStart(7), (o.left ? range(o.left) : '-').padStart(8), String(o.embers || 0).padStart(10), r.effort.toFixed(0).padStart(9)].join(' ') + (bad.length ? '   FAILED: ' + bad.join(', ') : ''));
 });
 const failed = rows.filter(o => o.bad.length);
