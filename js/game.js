@@ -14,7 +14,7 @@
   let freeAt = 0;    // with ads: when the next hint for an ad is ready, in seconds
   let live = false;  // what the ad platform was last told
   const guides = new WeakMap(); // state -> the steps of light still ahead of it
-  const view = { px: 0, py: 0, wax: 0, face: [0, 1], shake: 0, parts: [], gate: 0, lid: 0, ghost: null };
+  const view = { px: 0, py: 0, wax: 0, face: [0, 1], shake: 0, parts: [], gate: 0, lid: 0, ghost: null, trip: null, sink: 0 };
   const level = () => ALL[li];
 
   /* ---- screens ---- */
@@ -33,11 +33,11 @@
     const last = ALL.find(l => l.id === Store.get('last')), l = last && todo(last) ? last : first() || last || ALL[0];
     play(ALL.indexOf(l));
   }
-  const title = l => (l.room ? 'Sealed Room ' : 'Level ') + l.no;
+  const title = l => l.trial ? l.no : (l.room ? 'Sealed Room ' : 'Level ') + l.no;
   function play(i) {
     li = i; S = Rules.start(level()); past = []; flash = ''; lag = 0; gain = ended = null;
     run = { time: 0, undone: false }; visit = { tries: 0, total: 0 };
-    Object.assign(view, { px: S.x, py: S.y, wax: S.wax, face: [0, 1], shake: 0, parts: [], gate: 0, lid: S.torches ? 1 : 0, ghost: null });
+    Object.assign(view, { px: S.x, py: S.y, wax: S.wax, face: [0, 1], shake: 0, parts: [], gate: 0, lid: S.torches ? 1 : 0, ghost: null, trip: null, sink: 0 });
     Store.set('last', level().id); Music.theme(level().chapter);
     $('lvname').textContent = level().name; $('lvno').textContent = title(level());
     show('play'); update(); banner((level().room || level() === CHAPTERS[level().chapter].levels[0]) && !Menus.isDone(level()));
@@ -46,7 +46,7 @@
   function banner(yes) {
     clearTimeout(bannerT); $('banner').classList.toggle('show', yes); if (!yes) return;
     const l = level(), c = l.chapter, [a, b, d] = $('banner').children;
-    a.textContent = l.room ? title(l) : 'Chapter ' + (c + 1); b.textContent = l.room ? l.name : CHAPTERS[c].name; d.textContent = l.room ? 'Someone sealed this room for a reason.' : STORY[c];
+    a.textContent = l.room ? title(l) : 'Chapter ' + (c + 1); b.textContent = l.room ? l.name : CHAPTERS[c].name; d.textContent = l.trial ? l.about : l.room ? 'Someone sealed this room for a reason.' : STORY[c];
     bannerT = setTimeout(() => banner(false), 3200);
   }
 
@@ -70,6 +70,7 @@
       case 'brazier': return 'Your hardened wax melts away. The floor is free again.';
       case 'ember': return 'You carry the ember. Bring it to the stairs.';
     }
+    if (S.route.length > 1) return Rules.cell(level(), ...S.route[0]) === 'p' ? 'The passage closes behind you.' : 'The draft carries you.';
     return '';
   }
   const playing = () => screen === 'play' && $('sheet').hidden && $('help').hidden && !Ads.busy;
@@ -79,6 +80,7 @@
   function move(k) {
     if (!playing()) return false;
     if (over()) return true;
+    land(); // the last draft or passage first, if it is still under way
     const d = Rules.DIRS[k], r = Rules.step(level(), S, d[0], d[1]);
     view.face = d; banner(false);
     if (!r.state) { view.shake = 1; flash = NO[r.blocked] || flash; Sound.play('blocked'); update(); return true; }
@@ -86,25 +88,47 @@
     past.push([S]); S = r.state; flash = say(before); Store.count('steps');
     if (ahead && ahead[0] === k && ahead.length > 1) guides.set(S, ahead.slice(1));
     const melted = Rules.tier(S.wax) < Rules.tier(before.wax), e = S.event;
-    Sound.play({ step: melted ? 'melt' : 'step', short: 'blocked', unlit: 'blocked', torch: S.torches ? 'torch' : 'stairs' }[e] || e);
-    sparks(S.x, S.y, { torch: 16, ember: 14, win: 20 }[e] || 6);
+    const arrive = () => { // what happens where the step ends
+      Sound.play({ step: melted ? 'melt' : 'step', short: 'blocked', unlit: 'blocked', torch: S.torches ? 'torch' : 'stairs' }[e] || e);
+      sparks(S.x, S.y, { torch: 16, ember: 14, win: 20 }[e] || 6);
+      if (e === 'brazier') { view.ghost = { cells: S.route.length > 1 ? [...before.trail, [before.x, before.y], ...S.route.slice(0, -1)] : [...before.trail, [before.x, before.y]], a: 1 }; for (const [x, y] of view.ghost.cells) sparks(x, y + 0.4, 4); }
+    };
     if (e === 'torch') Store.count('torch');
-    if (e === 'brazier') { view.ghost = { cells: [...before.trail, [before.x, before.y]], a: 1 }; for (const [x, y] of view.ghost.cells) sparks(x, y + 0.4, 4); }
+    if (S.route.length > 1 && !Draw.calm.matches) { view.trip = { from: before, cells: [[before.x, before.y], ...S.route], i: 0, t: 0, arrive }; view.sink = 0; }
+    else { if (S.route.length > 1) Sound.play(Rules.cell(level(), ...S.route[0]) === 'p' ? 'passage' : 'draft'); arrive(); }
     if (over()) {
-      lag = Draw.calm.matches ? 0.01 : 0.55; // let the last step be seen before the panel opens
+      lag = Draw.calm.matches ? 0.01 : 0.55 + (view.trip ? tripTime(view.trip.cells) : 0); // let the last step be seen before the panel opens
       if (S.win) won(); else { visit.tries++; if (S.dead) Store.count('burnt'); Store.save(); }
     }
-    update(); return true;
+    update(); return S.route.length > 1 ? 'far' : true; // 'far': the candle is no longer under the finger that leads it
   }
+
+  /* ---- a draft or a passage: the candle is shown tile by tile, the state is already the one at the end ---- */
+  const AIR = 0.055, DIVE = 0.36; // seconds for a tile in a draft, and for going through a passage
+  const jump = (a, b) => Rules.cell(level(), ...a) === 'p' && Rules.cell(level(), ...b) === 'p';
+  const tripTime = cells => cells.reduce((n, p, i) => n + (i ? jump(cells[i - 1], p) ? DIVE : AIR : 0), 0);
+  function land() { const t = view.trip; if (!t) return; view.trip = null; view.sink = 0; view.px = S.x; view.py = S.y; t.arrive(); }
+  function travel(dt) {
+    const t = view.trip, a = t.cells[t.i], b = t.cells[t.i + 1], deep = jump(a, b);
+    if (!t.t) { if (deep) Sound.play('passage'); else if (Rules.WIND[Rules.cell(level(), ...a)]) Sound.play('draft'); }
+    t.t += dt / (deep ? DIVE : AIR); const f = Math.min(1, t.t);
+    if (deep) { const out = f > 0.5; view.sink = out ? (1 - f) * 2 : f * 2; [view.px, view.py] = out ? b : a; }
+    else { view.sink = 0; view.px = a[0] + (b[0] - a[0]) * f; view.py = a[1] + (b[1] - a[1]) * f; }
+    if (Math.random() < 0.5) view.parts.push({ x: view.px, y: view.py + 0.2, vx: (a[0] - b[0]) * (deep ? 0 : 1), vy: deep ? -0.8 : a[1] - b[1], l: 0.4, r: 1.6, col: deep ? '#80f4c4' : '#cdeaf4' });
+    if (t.t >= 1) { t.t = 0; if (++t.i >= t.cells.length - 1) land(); }
+  }
+  // on the way the room still looks as before, only the tiles already passed have wax on them
+  const seen = () => { const t = view.trip; return t ? Object.assign({}, t.from, { trail: [...t.from.trail, ...t.cells.slice(0, t.i + (jump(t.cells[t.i], t.cells[t.i + 1]) ? 0 : 1))], x: -1, y: -1 }) : S; };
+
   function undo() {
     if (!playing() || !past.length || S.win) return;
     const [s, r] = past.pop(); S = s; if (r) { r.time += run.time; run = r; } // it was a restart: the clock goes on from there
-    run.undone = true; flash = ''; lag = 0; view.ghost = null; Sound.play('undo'); update();
+    run.undone = true; flash = ''; lag = 0; view.ghost = view.trip = null; view.sink = 0; Sound.play('undo'); update();
   }
   function restart() { // a restart can be undone too, so a wrong tap costs nothing
     if (!playing() || !S.steps) return;
     if (S.win) past = []; else { past.push([S, run]); if (!over()) visit.tries++; }
-    S = Rules.start(level()); run = { time: 0, undone: false }; gain = null; flash = ''; lag = 0; view.face = [0, 1]; view.ghost = null; Sound.play('undo'); update();
+    S = Rules.start(level()); run = { time: 0, undone: false }; gain = null; flash = ''; lag = 0; view.face = [0, 1]; view.ghost = view.trip = null; view.sink = 0; Sound.play('undo'); update();
   }
 
   /* ---- a level is solved; what the numbers in Store.flames mean is explained in js/storage.js ---- */
@@ -128,6 +152,7 @@
   const closes = l => !l.room && l === CHAPTERS[l.chapter].levels[CHAPTERS[l.chapter].levels.length - 1]; // the last level of its chapter
   const breaks = i => i >= 4 && i < LEVELS.length; // the first four levels are never interrupted
   function next() {
+    if (level().trial) { const l = ALL[li + 1]; return l && l.trial ? play(li + 1) : show('levels'); }
     if (level().room) { const l = first(); return l ? play(ALL.indexOf(l)) : show('levels'); } // back to where the levels go on
     const i = li + 1;
     if (i >= LEVELS.length) show('levels'); else if (gain && gain.offer || !breaks(i)) play(i); else Ads.between(() => play(i));
@@ -139,7 +164,7 @@
   const aim = () => { const m = mask(level()); return level().room || !(m & 1) ? 'stairs' : !(m & 2) ? 'ember' : 'steps'; };
   const lost = () => !level().room && !Menus.isDone(level()) && (visit.tries >= 3 || visit.total >= 180); // stuck here for a while
   const canSkip = () => lost() && li < LEVELS.length - 1 && !Store.get('skipped')[level().id];
-  const canFree = () => !level().room && (Ads.on || lost() && !Store.get('freed')[level().id]); // with ads: for an ad. Without: once in every unsolved level
+  const canFree = () => level().trial || !level().room && (Ads.on || lost() && !Store.get('freed')[level().id]); // with ads: for an ad. Without: once in every unsolved level
   function help() {
     if (screen !== 'play' || S.win || Ads.busy || !$('sheet').hidden || !$('help').hidden) return;
     const n = Store.get('hints'), skip = canSkip(), free = canFree(), l = level();
@@ -164,7 +189,7 @@
       for (let i = 0; i < back; i++) { const [p, r] = past.pop(); S = p; if (r) { r.time += run.time; run = r; } run.undone = true; }
       guides.set(S, path.slice(0, Math.max(3, Math.round(l.par / 4))));
       if (!(mask(l) & 1)) { Store.get('flames')[l.id] = mask(l) | 32; }
-      Store.save(); flash = back ? 'That way was lost. Start again from here.' : 'Follow the light.'; lag = 0; view.ghost = null; Sound.play('hint'); update();
+      Store.save(); flash = back ? 'That way was lost. Start again from here.' : 'Follow the light.'; lag = 0; view.ghost = view.trip = null; view.sink = 0; Sound.play('hint'); update();
       return;
     }
   }
@@ -172,7 +197,7 @@
   $('hUse').onclick = () => { Store.set('hints', Store.get('hints') - 1); light(); };
   $('hFree').onclick = () => {
     if (Ads.on) Ads.reward(() => { freeAt = performance.now() / 1000 + 60; light(); }, noAd);
-    else { Store.get('freed')[level().id] = 1; light(); } // light() saves it
+    else { if (!level().trial) Store.get('freed')[level().id] = 1; light(); } // light() saves it
   };
   $('hSkip').onclick = () => { const go = () => { Store.get('skipped')[level().id] = 1; Store.save(); play(li + 1); }; if (Ads.on) Ads.reward(go, noAd); else go(); };
   $('hClose').onclick = () => { $('help').hidden = true; };
@@ -194,7 +219,7 @@
   }
   function endPanel(l) {
     const last = li === LEVELS.length - 1, c = CHAPTERS[l.chapter];
-    $('endT').textContent = S.win ? (l.room ? 'Unsealed' : last ? 'The heart burns again' : closes(l) ? 'Out of ' + c.name : 'Onward') : S.dead ? 'Burnt out' : 'Sealed in';
+    $('endT').textContent = S.win ? (l.trial ? 'Solved' : l.room ? 'Unsealed' : last ? 'The heart burns again' : closes(l) ? 'Out of ' + c.name : 'Onward') : S.dead ? 'Burnt out' : 'Sealed in';
     $('endF').replaceChildren(...(S.win && l.room ? [el('div', gain.fresh ? 'new' : '', icon('flame', 'lit wine'), el('span', '', title(l)))] : S.win ? [[1, 'Stairs reached'], [2, 'Ember carried out'], [4, 'Fewest steps:\u00a0' + l.par]].map(([b, text]) =>
       el('div', gain.fresh & b ? 'new' : '', icon(SIGN[b], mask(l) & b ? 'lit' : ''), el('span', '', text))) : []));
     $('endP').replaceChildren(...(!S.win ? [S.dead ? 'Your wax ran out before the stairs.' : 'There is no way on from here.']
@@ -281,17 +306,19 @@
         $('clock').textContent = clock(run.time); }
       if (!$('help').hidden && $('hFree').dataset.wait !== '0') freeButton();
       const k = Draw.calm.matches ? 1 : 1 - Math.exp(-dt * 16), slow = Draw.calm.matches ? 1 : 1 - Math.exp(-dt * 7);
-      view.px += (S.x - view.px) * k; view.py += (S.y - view.py) * k; view.wax += (S.wax - view.wax) * k; view.shake = Math.max(0, view.shake - dt * 5);
-      view.gate += ((S.open ? 1 : 0) - view.gate) * slow; view.lid += ((S.torches ? 1 : 0) - view.lid) * slow;
+      if (view.trip) travel(dt); else { view.px += (S.x - view.px) * k; view.py += (S.y - view.py) * k; }
+      view.wax += (S.wax - view.wax) * k; view.shake = Math.max(0, view.shake - dt * 5);
+      const s = seen(); view.gate += ((s.open ? 1 : 0) - view.gate) * slow; view.lid += ((s.torches ? 1 : 0) - view.lid) * slow;
       if (view.ghost && (view.ghost.a -= Draw.calm.matches ? 1 : dt / 0.9) <= 0) view.ghost = null;
       view.parts = view.parts.filter(p => (p.l -= dt) > 0); for (const p of view.parts) { p.x += p.vx * dt; p.y += p.vy * dt; }
-      let x = S.x, y = S.y; const ahead = guides.get(S);
-      Draw.room(level(), S, $('slot').getBoundingClientRect(), view, now, Menus.flame(), ahead && [...ahead].map(c => [x += Rules.DIRS[c][0], y += Rules.DIRS[c][1]]));
+      const ahead = view.trip ? null : guides.get(S), lit = []; let g = S;
+      if (ahead) for (const k of ahead) { g = Rules.step(level(), g, ...Rules.DIRS[k]).state; lit.push(...g.route); } // a hint shows the drafts and passages on its way too
+      Draw.room(level(), s, $('slot').getBoundingClientRect(), view, now, Menus.flame(), ahead && lit);
     }
     requestAnimationFrame(frame);
   }
   // with everything open, #level-12 or #room-2 in the address opens it: tools/book.html links here
-  const asked = () => { const m = openAll && /^#(level|room)-(\d+)$/.exec(location.hash), l = m && (m[1] === 'room' ? ROOMS : LEVELS)[m[2] - 1]; if (l) play(ALL.indexOf(l)); };
+  const asked = () => { const m = openAll && /^#(level|room|trial)-(\d+)$/.exec(location.hash), l = m && ({ room: ROOMS, trial: ALL.filter(l => l.trial) }[m[1]] || LEVELS)[m[2] - 1]; if (l) play(ALL.indexOf(l)); };
   addEventListener('hashchange', asked);
   $('version').textContent = 'Build ' + $('version').dataset.build + ' · © 2026 Zengrove Games';
   Ads.init({ pause: hush, resume: hush }).then(() => {

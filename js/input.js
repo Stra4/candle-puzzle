@@ -44,7 +44,8 @@ const Input = (() => {
       if (!t || (!t[0] && !t[1]) || t[2] === from.no) return;
       const wait = from.steps ? Math.max(FLICK - (performance.now() - from.at), from.last + 60 - performance.now()) : 0;
       if (wait > 0) { timer = setTimeout(lead, wait); return; }
-      on.move(dir(t[0], t[1])); from.steps++; from.last = performance.now();
+      if (on.move(dir(t[0], t[1])) === 'far') return drop(); // a draft or a passage took the candle away from the finger
+      from.steps++; from.last = performance.now();
       const n = on.tile(from.nx, from.ny);
       if (n && n[0] === t[0] && n[1] === t[1]) from.no = t[2]; // blocked: do not push again until the finger moves to another tile
       else { from.no = ''; timer = setTimeout(lead, 60); }

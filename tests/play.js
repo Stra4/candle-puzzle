@@ -7,6 +7,7 @@
    and the layout on several displays, with and without a notch. */
 const path = require('path'), http = require('http'), fs = require('fs'), os = require('os'), { chromium } = require('playwright');
 const Solve = require('../js/solve.js'), { LEVELS, CHAPTERS, ROOMS, ALL, STEP } = require('../js/levels.js');
+const Rules = require('../js/rules.js'), { TRIALS } = require('../js/trial.js');
 const N = LEVELS.length, index = id => LEVELS.findIndex(l => l.id === id), card = id => `.lv >> nth=${ALL.findIndex(l => l.id === id)}`;
 const ROOT = path.join(__dirname, '..'), shots = process.argv[2], KEY = { U: 'ArrowUp', D: 'ArrowDown', L: 'ArrowLeft', R: 'ArrowRight' };
 let bad = 0, URL = ''; const ok = (c, m) => { if (!c) { bad++; console.log('FAIL: ' + m); } };
@@ -280,6 +281,53 @@ async function layout(browser, name, width, height, touch, notch) {
   await p.context().close();
 }
 
+// the secret passage and the draft: first the rules alone, then the rooms on trial, which only our private page has
+async function trial(browser) {
+  const go = (wax, path, ...map) => { // plays a small room and gives the last state, or why it was blocked
+    const l = { wax, map: ['#######', ...map, '#######'] }; let s = Rules.start(l);
+    for (const k of path) { const r = Rules.step(l, s, ...Rules.DIRS[k]); if (!r.state) return r; s = r.state; } return s;
+  };
+  const is = (s, x, y, wax, what) => ok(s.x === x && s.y === y && s.wax === wax, `${what}: at ${s.x},${s.y} with ${s.wax}${s.blocked || ''}`);
+  is(go(9, 'R', '#@p.p.#'), 4, 1, 8, 'a passage is one step'); is(go(9, 'RR', '#@p.p.#'), 5, 1, 7, 'and on from the other end');
+  ok(go(9, 'RLL', '#@p.p.#').blocked === 'wax', 'the near end is shut after it');
+  is(go(16, 'RRL', '#@p#pb#'), 2, 1, 13, 'a brazier opens both ends again');
+  is(go(9, 'R', '#@>...#'), 5, 1, 8, 'a draft is one step, as far as the wall'); ok(go(9, 'R', '#@>...#').trail.length === 4 && go(9, 'R', '#@>...#').steps === 1, 'every tile passed is shut');
+  is(go(9, 'R', '#@>.o.#'), 4, 1, 14, 'it stops on wax, which works'); is(go(9, 'R', '#@>.v.#'), 3, 1, 8, 'before a hole'); is(go(3, 'R', '#@>.v.#'), 3, 1, 2, 'also when Short');
+  is(go(9, 'R', '#@>.G.#'), 3, 1, 8, 'before a shut gate'); is(go(16, 'RR', '#@L>G.#'), 5, 1, 14, 'through an open gate'); is(go(9, 'R', '#@>.E.#', '#....t#'), 3, 1, 8, 'before sealed stairs');
+  ok(go(2, 'R', '#@>.E.#').win && go(1, 'R', '#@>.E.#').dead, 'onto open stairs, with wax left'); ok(go(11, 'R', '#@>.L.#').open && !go(10, 'R', '#@>.L.#').open, 'the chain counts the height before the step');
+  is(go(9, 'R', '#@>._.#', '#.....#', '#.....#'), 4, 3, 8, 'one draft into another'); is(go(9, 'R', '#@>.p.#', '#....p#'), 5, 2, 8, 'a draft into a passage');
+  is(go(9, 'L', '#..>@.#'), 3, 1, 8, 'against the draft: it only holds you');
+
+  const extra = p => p.route('**/js/levels.js', r => r.fulfill({ contentType: 'text/javascript', body: ['levels', 'trial'].map(f => fs.readFileSync(path.join(ROOT, 'js', f + '.js'), 'utf8')).join('\n') }));
+  for (const motion of ['reduce', 'no-preference']) {
+    const p = await page(browser, 'trial', { reducedMotion: motion, before: extra }, '?unlock=all');
+    for (const [i, l] of TRIALS.entries()) for (const s of motion === 'reduce' ? Solve.all(l).list : [Solve.all(l).list[0]]) {
+      await p.evaluate(i => { document.querySelector('#tLevels').click(); document.querySelectorAll('.trials .lv')[i].click(); }, i); await keys(p, s.path);
+      await ended(p).catch(() => ok(false, l.name + ' did not end')); ok((await text(p, '#endT')) === 'Solved' && (await text(p, '#endP')).includes(`${s.steps} steps, ${s.wax} wax left`), l.name + ': the page and the solver differ');
+    }
+    await p.click('#endB .main'); ok(await p.getAttribute('body', 'data-screen') === 'levels', 'after the last one comes the list'); ok((await text(p, '#lSum')) === `0 / ${3 * N}` && await p.evaluate(() => Ach.embers()) === 0, 'they count for nothing');
+    if (motion === 'reduce') { await p.context().close(); continue; }
+    // undo and restart while the candle is still on its way
+    await p.evaluate(() => document.querySelectorAll('.trials .lv')[3].click()); await keys(p, 'RRR'); await p.keyboard.press('z'); ok(await wax(p) === 10 && /^2 /.test(await text(p, '#stepn')), 'undo takes the whole draft back');
+    await keys(p, 'R'); await p.keyboard.press('r'); ok(await wax(p) === 12, 'restart in a draft'); await p.keyboard.press('z'); ok(await wax(p) === 9, 'and undone');
+    // hints lead through all of them
+    for (const [i, l] of TRIALS.entries()) {
+      await p.evaluate(i => { document.querySelector('#tLevels').click(); document.querySelectorAll('.trials .lv')[i].click(); }, i);
+      for (let n = 0; n < 40 && !(await p.evaluate(() => __won())); n++) {
+        let g = await p.evaluate(() => __guide()); if (!g) { await p.keyboard.press('h'); await p.click('#hFree'); g = await p.evaluate(() => __guide()); } await keys(p, g[0]);
+      }
+      await ended(p).catch(() => ok(false, l.name + ': the hints do not lead out'));
+    }
+    await p.context().close();
+  }
+  // a finger that leads the candle lets go of it when a draft or a passage takes it away
+  const p = await page(browser, 'trial', { before: extra }, '?unlock=all'); await p.click('#tLevels'); await p.click('.trials .lv >> nth=3'); await p.waitForTimeout(400);
+  const at = (x, y) => p.evaluate(([x, y]) => { const s = document.querySelector('#slot').getBoundingClientRect(), l = ALL.find(l => l.id === 'trial-draft-1'), a = Draw.tileAt(l, s, 0, 0), b = Draw.tileAt(l, s, 1, 0), u = b[0] - a[0]; return [(x + .5 - a[0]) / u, (y + .5 - a[1]) / u]; }, [x, y]);
+  await p.mouse.move(...await at(2, 1)); await p.mouse.down(); await p.waitForTimeout(350); for (const x of [3, 4, 5]) { await p.mouse.move(...await at(x, 1), { steps: 4 }); await p.waitForTimeout(150); }
+  await p.waitForTimeout(900); ok(/^3/.test(await text(p, '#stepn')) && await wax(p) === 9, 'led into a draft: ' + await text(p, '#stepn')); await p.mouse.up(); await p.context().close();
+  const q = await page(browser, 'public'); await q.click('#tLevels'); ok(await q.locator('.trials').count() === 0 && await q.locator('.lv').count() === ALL.length, 'the public game has nothing on trial'); await q.context().close();
+}
+
 // a window with no room left for the candle must not freeze the title
 async function tiny(browser) {
   for (const [width, height] of [[300, 300], [250, 250], [400, 200]]) {
@@ -293,7 +341,7 @@ async function tiny(browser) {
 (async () => {
   await new Promise(r => server.listen(0, '127.0.0.1', r)); URL = `http://127.0.0.1:${server.address().port}/`;
   // the parts do not depend on each other: as many at a time as there are processors, the long ones first
-  const parts = [['guided', b => guided(b, 0)], ['guided2', b => guided(b, 1)], ['moved', moved], ['sealed', sealed], ['ads', ads], ...SIZES.map(s => [s[0], b => layout(b, ...s)]), ['progress', progress], ['touch', touch], ['controls', controls], ['crazy', crazy], ['hints', hints], ['tiny', tiny]];
+  const parts = [['guided', b => guided(b, 0)], ['guided2', b => guided(b, 1)], ['trial', trial], ['moved', moved], ['sealed', sealed], ['ads', ads], ...SIZES.map(s => [s[0], b => layout(b, ...s)]), ['progress', progress], ['touch', touch], ['controls', controls], ['crazy', crazy], ['hints', hints], ['tiny', tiny]];
   const only = process.env.ONLY && process.env.ONLY.split(','), todo = parts.filter(([n]) => !only || only.includes(n));
   await Promise.all(Array.from({ length: Math.min(6, os.cpus().length) }, async () => {
     const b = await chromium.launch();

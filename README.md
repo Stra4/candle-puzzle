@@ -11,6 +11,7 @@ Plain HTML, CSS and JavaScript: open `index.html` in a browser. No libraries, no
 | `js/rules.js` | The rules. Used by the game, the hints and the checker |
 | `js/solve.js` | Looks for solutions. Used by the hints and the checker |
 | `js/levels.js` | The 60 levels and the Sealed Rooms. Everything that counts levels works it out from here |
+| `js/trial.js` | Six rooms with two new things on trial: the secret passage and the draft. Only our private page loads it |
 | `js/game.js` | Playing: moves, undo, messages, hints, the end of a level, full screen |
 | `js/menus.js` | Level list, achievements, settings |
 | `js/ui.js` | Small helpers for the screens |

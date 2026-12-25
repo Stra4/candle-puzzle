@@ -103,6 +103,8 @@ const Sound = (() => {
     torch() { hiss('bandpass', 700, 2400, 0.35, 0.4); tone('sine', 180, 320, 0.3, 0.2); tone('triangle', 523, 523, 0.35, 0.12, 0.12); },
     stairs() { S.torch(); hiss('lowpass', 420, 140, 0.7, 0.45, 0.25); tone('sine', 85, 50, 0.6, 0.4, 0.3); },
     brazier() { hiss('lowpass', 500, 3200, 0.5, 0.4); hiss('bandpass', 2600, 700, 0.8, 0.2, 0.25); tone('sine', 110, 260, 0.5, 0.25); tone('sine', 330, 140, 0.6, 0.16, 0.3); },
+    draft() { hiss('bandpass', 380, 1700, 0.24, 1.1, 0, 1.6); hiss('bandpass', 1700, 420, 0.42, 0.75, 0.16, 1.4); hiss('highpass', 3200, 1800, 0.4, 0.14, 0.05); },
+    passage() { tone('sine', 420, 105, 0.2, 0.3); hiss('lowpass', 1200, 180, 0.22, 0.3); tone('sine', 120, 480, 0.2, 0.24, 0.19); tone('triangle', 622, 740, 0.3, 0.07, 0.24); hiss('lowpass', 260, 90, 0.3, 0.35, 0.3); },
     hint() { [659, 988].forEach((f, i) => tone('sine', f, f, 0.45, 0.14, i * 0.12)); },
     flame() { tone('triangle', 660, 990, 0.16, 0.16); hiss('bandpass', 900, 2200, 0.18, 0.14); },
     award() { [523, 659, 784, 1047].forEach((f, i) => { tone('triangle', f, f, 0.5, 0.15, i * 0.09); tone('sine', f * 2, f * 2, 0.3, 0.04, i * 0.09); }); },

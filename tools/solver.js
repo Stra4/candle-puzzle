@@ -4,6 +4,7 @@
 
      node tools/solver.js            table of all levels, then the verdict
      node tools/solver.js too-tall   every solution of one level
+     node tools/solver.js --trial    the rooms on trial, js/trial.js
      node tools/solver.js --md       the table for CLAUDE.md
      node tools/solver.js --plain    counts the solutions again without any shortcut (slower)
 
@@ -13,6 +14,7 @@
 const R = require('../js/rules.js');
 const Solve = require('../js/solve.js');
 const { LEVELS, CHAPTERS, ROOMS, ALL } = require('../js/levels.js');
+const { TRIALS } = require('../js/trial.js');
 
 // how many solutions a level may have, by chapter: many at first, few at the end
 const BAND = [[3, 9], [3, 9], [3, 9], [3, 7], [2, 5], [1, 4]];
@@ -22,12 +24,18 @@ const roomHas = i => i < 2 ? '' : i < 5 ? 'LG' : i < 7 ? 'LGt' : 'LGtb';
 function lint(l) {
   const bad = [], m = l.map, h = m.length, flat = m.join(''), count = c => flat.split(c).length - 1;
   const at = (x, y) => (m[y] || '')[x] || '#', wall = (x, y) => at(x, y) === '#';
-  if (/[^#.@EodvLGtb*]/.test(flat)) bad.push('unknown letter');
+  if (/[^#.@EodvLGtbp^_<>*]/.test(flat)) bad.push('unknown letter');
   if (m.some(r => r.length !== 7) || h > 10) bad.push('size over 7x10');
   if (m.some((r, y) => r[0] !== '#' || r[6] !== '#' || ((!y || y === h - 1) && r !== '#######'))) bad.push('open border');
   if (count('@') !== 1 || count('E') !== 1) bad.push('needs one start and one exit');
   if (count('*') !== (l.room ? 0 : 1)) bad.push(l.room ? 'a sealed room has no ember' : 'needs one ember');
-  if (l.room && [...'LGtb'].some(c => count(c) && !roomHas(ROOMS.indexOf(l)).includes(c))) bad.push('something this sealed room should not have');
+  if (l.room && !l.trial && [...'LGtb'].some(c => count(c) && !roomHas(ROOMS.indexOf(l)).includes(c))) bad.push('something this sealed room should not have');
+  if (count('p') && count('p') !== 2) bad.push('a passage has two ends');
+  m.forEach((r, y) => [...r].forEach((c, x) => { // a draft must lead somewhere, and never over water
+    const d = R.WIND[c]; if (!d) return;
+    let n = 0; for (let a = x + d[0], b = y + d[1]; !wall(a, b) && at(a, b) !== 'v'; a += d[0], b += d[1], n++) if (at(a, b) === 'd') bad.push('water in the way of a draft');
+    if (n < 2) bad.push('a draft that leads nowhere');
+  }));
   if (count('G') && !count('L')) bad.push('gate without chain');
   m.forEach((r, y) => [...r].forEach((c, x) => {
     if (c !== 'v' && c !== 'G') return;
@@ -49,10 +57,13 @@ function replay(l, s) {
 // wax, water, chains, torches and braziers that no solution touches: they would only be decoration
 function idle(l, list) {
   const left = new Set();
-  l.map.forEach((row, y) => [...row].forEach((c, x) => { if ('odvLGtb'.includes(c)) left.add(x + ',' + y); }));
-  for (const s of list) { let st = R.start(l); for (const k of s.path) { st = R.step(l, st, ...R.DIRS[k]).state; if (!['short', 'unlit'].includes(st.event)) left.delete(st.x + ',' + st.y); } }
+  l.map.forEach((row, y) => [...row].forEach((c, x) => { if ('odvLGtbp^_<>'.includes(c)) left.add(x + ',' + y); }));
+  for (const s of list) { let st = R.start(l); for (const k of s.path) { st = R.step(l, st, ...R.DIRS[k]).state; for (const [x, y] of ['short', 'unlit'].includes(st.event) ? st.route.slice(0, -1) : st.route) left.delete(x + ',' + y); } }
   return [...left].map(p => { const [x, y] = p.split(','); return l.map[y][x] + ' at ' + p; });
 }
+
+// a room about a passage or a draft must need it: with plain floor in its place there is no solution
+const without = l => Solve.all(Object.assign({}, l, { map: l.map.map(r => r.replace(/[p^_<>]/g, '.')) })).wins;
 
 // the same count with no shortcuts at all
 function plain(l) {
@@ -66,7 +77,7 @@ function plain(l) {
 function check(l) {
   const bad = lint(l), r = Solve.all(l), out = { l, r, bad };
   if (!r.wins) { bad.push('NO SOLUTION'); return out; }
-  const steps = r.list.map(s => s.steps), left = r.list.map(s => s.wax), [lo, hi] = BAND[l.chapter];
+  const steps = r.list.map(s => s.steps), left = r.list.map(s => s.wax), [lo, hi] = l.trial ? [2, 6] : BAND[l.chapter];
   Object.assign(out, { steps, left, embers: r.list.filter(s => s.ember).length });
   if (!r.full) bad.push('too many positions');
   if (r.size > 3000) bad.push('too big for hints on a phone');
@@ -75,12 +86,13 @@ function check(l) {
   if (Math.min(...steps) !== l.par) bad.push(`par is ${l.par}, fewest steps ${Math.min(...steps)}`);
   if (!out.embers && !l.room) bad.push('no solution takes the ember');
   const spare = idle(l, r.list); if (spare.length && !l.trap) bad.push('never used: ' + spare.join('; '));
+  if (l.trial && (without(l) || !r.list.every(s => /[p^_<>]/.test(s.used)))) bad.push('can be solved without the new thing');
   if (l.easy && (Math.min(...left) < 2 || r.wins < 2)) bad.push('easy level without wax to spare');
   return out;
 }
 
 const range = a => { const lo = Math.min(...a), hi = Math.max(...a); return lo === hi ? '' + lo : lo + '-' + hi; };
-const args = process.argv.slice(2), one = ALL.find(l => l.id === args[0]);
+const args = process.argv.slice(2), trial = args.includes('--trial'), one = [...ALL, ...TRIALS].find(l => l.id === args[0]);
 
 if (one) {
   const { r, bad } = check(one);
@@ -90,13 +102,13 @@ if (one) {
   process.exit(bad.length ? 1 : 0);
 }
 
-const rows = ALL.map(check), ids = new Set(), names = new Set();
+const rows = (trial ? TRIALS : ALL).map(check), ids = new Set(), names = new Set();
 for (const o of rows) {
   if (ids.has(o.l.id)) o.bad.push('id used twice'); ids.add(o.l.id);
   if (names.has(o.l.name)) o.bad.push('name used twice'); names.add(o.l.name);
 }
 // a chapter may start easy again, but inside it the effort must not drop by much
-for (let i = 1; i < rows.length; i++) {
+for (let i = 1; i < rows.length && !trial; i++) {
   const a = rows[i - 1], b = rows[i];
   if (a.l.chapter !== b.l.chapter) continue;
   if (b.r.effort < a.r.effort * .55) b.bad.push('much easier than the level before it');
@@ -110,10 +122,10 @@ if (md) console.log('| # | Πίστα | Αρχή | Λύσεις | Βήματα |
 rows.forEach((o, i) => {
   const { l, r, bad } = o;
   if (md) return console.log(`| ${l.no} | ${l.name} | ${l.wax} | ${r.wins} | ${range(o.steps)} | ${range(o.left)} | ${Math.round(r.effort)} |`);
-  if (!i || rows[i - 1].l.chapter !== l.chapter) console.log(`\n${l.room ? 'Sealed Rooms' : CHAPTERS[l.chapter].name}\n` + '  #  level                  start  solutions  steps  wax left  with ember  effort');
-  console.log([String(l.no).padStart(4) + ' ' + l.name.padEnd(22), String(l.wax).padStart(5), String(r.wins).padStart(9),
+  if (!i || rows[i - 1].l.chapter !== l.chapter) console.log(`\n${l.trial ? 'On trial' : l.room ? 'Sealed Rooms' : CHAPTERS[l.chapter].name}\n` + '  #  level                  start  solutions  steps  wax left  with ember  effort');
+  console.log([String(l.short || l.no).padStart(4) + ' ' + l.name.padEnd(22), String(l.wax).padStart(5), String(r.wins).padStart(9),
     (o.steps ? range(o.steps) : '-').padStart(7), (o.left ? range(o.left) : '-').padStart(8), String(o.embers || 0).padStart(10), r.effort.toFixed(0).padStart(9)].join(' ') + (bad.length ? '   FAILED: ' + bad.join(', ') : ''));
 });
 const failed = rows.filter(o => o.bad.length);
-if (!md) console.log(failed.length ? `\n${failed.length} LEVELS FAILED` : `\nALL ${LEVELS.length} LEVELS AND ${ROOMS.length} SEALED ROOMS PASSED`);
+if (!md) console.log(failed.length ? `\n${failed.length} LEVELS FAILED` : trial ? `\nALL ${rows.length} ROOMS ON TRIAL PASSED` : `\nALL ${LEVELS.length} LEVELS AND ${ROOMS.length} SEALED ROOMS PASSED`);
 process.exit(failed.length ? 1 : 0);

@@ -15,7 +15,10 @@
       if (c !== '#') { at.set(x + ',' + y, kind.length); kind.push(c === '@' ? '.' : c); xy.push([x, y]); }
     }));
     const next = xy.map(([x, y]) => KEYS.map(k => at.get((x + Rules.DIRS[k][0]) + ',' + (y + Rules.DIRS[k][1])) ?? -1));
-    const g = { at, kind, xy, next, exit: kind.indexOf('E'), n: kind.length };
+    const ends = kind.flatMap((c, i) => c === 'p' ? [i] : []);
+    const g = { at, kind, xy, next, exit: kind.indexOf('E'), n: kind.length,
+      mate: kind.map((c, i) => c === 'p' ? ends.find(e => e !== i) ?? -1 : -1),   // the other end of a passage
+      wind: kind.map(c => Rules.WIND[c] ? KEYS.findIndex(k => '' + Rules.DIRS[k] === '' + Rules.WIND[c]) : -1) }; // where a draft blows
     cache.set(level, g);
     return g;
   }
@@ -28,7 +31,7 @@
               luck    the chance that random steps win without a single undo
               full    false if the limit was reached before the end */
   function walk(level, from, onWin, limit = 5e6) {
-    const g = compile(level), { kind, next, n } = g;
+    const g = compile(level), { kind, next, mate, wind, n } = g;
     let covered = new Uint8Array(n);                 // hardened wax
     const gone = new Uint8Array(n), seen = new Int32Array(n), queue = new Int32Array(n), path = [];
     const chains = [], id = p => g.at.get(p[0] + ',' + p[1]);
@@ -41,8 +44,15 @@
     function lost(pos, wax, open, torches) {
       let gates = open, melt = false;
       for (;;) {
-        stamp++; let head = 0, tail = 0, far = 0, edge = 1, dist = -1, lumps = 0, lights = 0, chain = false, hot = false;
-        queue[tail++] = pos; seen[pos] = stamp;
+        stamp++; const free = q => q >= 0 && (melt || !covered[q]) && (kind[q] !== 'G' || gates); let head = 0, tail = 0, far = 0, edge = 1, dist = -1, lumps = 0, lights = 0, chain = false, hot = false;
+        const reach = q => { // everything a draft or a passage may bring within the same step counts as equally near
+          if (seen[q] === stamp) return;
+          seen[q] = stamp; queue[tail++] = q;
+          if (q === pos && !melt) return; // the one underfoot was used already, only a brazier makes it work again
+          if (mate[q] >= 0 && free(mate[q])) reach(mate[q]);
+          if (wind[q] >= 0) for (let r = next[q][wind[q]]; free(r) && kind[r] !== 'v'; r = next[r][wind[q]]) { reach(r); if (r === g.exit) break; }
+        };
+        reach(pos); edge = tail;
         while (head < tail) {
           if (head === edge) { far++; edge = tail; }
           const p = queue[head++], c = kind[p];
@@ -51,7 +61,7 @@
             if (c === 'L') chain = true;
             if (!gone[p]) { if (c === 'o') lumps++; else if (c === 't') lights++; else if (c === 'b') hot = true; }
           }
-          for (const q of next[p]) if (q >= 0 && seen[q] !== stamp && (melt || !covered[q]) && (kind[q] !== 'G' || gates)) { seen[q] = stamp; queue[tail++] = q; }
+          for (const q of next[p]) if (free(q)) reach(q);
         }
         if (dist >= 0 && lights >= torches && dist <= wax - 1 + LUMP * lumps) return false;
         if (hot && !melt) { melt = true; continue; }     // a brazier can still open the old path
@@ -60,20 +70,39 @@
       }
     }
 
+    // the same as Rules.route, on numbered tiles: the last one is where you stand
+    function route(q, open, torches) {
+      const way = [q], shut = r => covered[r] || way.includes(r);
+      for (;;) {
+        const at = way[way.length - 1], k = wind[at];
+        if (mate[at] >= 0 && !shut(mate[at])) way.push(mate[at]);
+        if (k < 0) return way;
+        for (let r = next[at][k]; ; r = next[r][k]) {
+          const c = kind[r];
+          if (r < 0 || c === 'v' || (c === 'G' && !open) || (c === 'E' && torches) || shut(r)) return way;
+          way.push(r);
+          if (c !== '.' && c !== 'G' && !gone[r] && !(c === 'L' && open)) break;
+        }
+      }
+    }
+
     function go(pos, wax, open, torches, ember, out) {
       let wins = 0, size = 0, effort = 0, luck = 0, legal = 0, good = 0, failed = 0;
       covered[pos] = 1;
       const tall = wax >= 11, mid = wax >= 6 && !tall;
       for (let k = 0; k < 4; k++) {
-        const q = next[pos][k], c = kind[q];
+        let q = next[pos][k], c = kind[q];
         if (q < 0 || covered[q] || (c === 'v' && (tall || mid)) || (c === 'G' && !open) || (c === 'E' && torches)) continue;
         legal++;
+        let way = null; // the tiles passed on a draft or a passage; the wax hardens on them too
+        if (wind[q] >= 0 || mate[q] >= 0) { way = route(q, open, torches); q = way.pop(); c = kind[q]; }
         let w = wax - (c === 'd' ? DRIP : 1), o = open, t = torches, e = ember, took = false, old = null;
         const mark = used.length;
         if (w <= 0) continue;
         if (!full) break;
         if (++nodes > limit) { full = false; break; }
         path.push(k);
+        if (way) for (const r of way) { covered[r] = 1; if (kind[r] !== '.') used += kind[r]; }
         if (c === 'E') {
           wins++; good++; effort += 1; size += 1; luck += 1;
           if (onWin) onWin(path.map(i => KEYS[i]).join(''), { wax: w, steps: from.steps + path.length, ember: e, used });
@@ -94,8 +123,9 @@
           }
           if (took) gone[q] = 0;
           if (old) covered = old;
-          used = used.slice(0, mark);
         }
+        if (way) for (const r of way) covered[r] = 0;
+        used = used.slice(0, mark);
         path.pop();
       }
       covered[pos] = 0;

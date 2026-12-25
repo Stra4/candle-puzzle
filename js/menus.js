@@ -22,9 +22,9 @@ const Menus = (() => {
   }
   // a Sealed Room: under its seal, with the embers it needs, until there are enough
   function room(l) {
-    const open = isOpen(l), done = isDone(l), b = button(el('b', '', l.no), () => on.play(ALL.indexOf(l)), 'lv seal');
+    const open = isOpen(l), done = isDone(l), b = button(el('b', '', l.trial ? l.short : l.no), () => on.play(ALL.indexOf(l)), 'lv seal');
     b.title = open ? l.name : ''; b.disabled = !open; b.classList.toggle('done', done);
-    b.setAttribute('aria-label', `Sealed Room ${l.no}, ` + (open ? l.name + (done ? ', solved' : '') : `opens with ${l.need} embers`));
+    b.setAttribute('aria-label', (l.trial ? '' : 'Sealed Room ') + `${l.no}, ` + (open ? l.name + (done ? ', solved' : '') : `opens with ${l.need} embers`));
     b.append(open ? icon('flame', done ? 'lit wine' : '') : el('span', 'need', icon('ember', 'lit'), '' + l.need)); if (!open) b.append(icon('seal', 'wax'));
     return b;
   }
@@ -36,7 +36,10 @@ const Menus = (() => {
       return el('section', 'chap c' + i, el('h3', '', c.name, el('small', '', t ? el('span', 'tm', UI.clock(t)) : '', icon('flame', n ? 'lit' : ''), `${n} / ${c.levels.length * 3}`)), el('div', 'tiles', ...c.levels.map(tile)));
     }), el('section', 'chap c' + CHAPTERS.length, el('h3', '', 'Sealed Rooms', el('small', '', icon('ember', Ach.embers() ? 'lit' : ''), el('span', 'tm', `${Ach.embers()} / ${LEVELS.length}`), icon('flame', ROOMS.some(isDone) ? 'lit wine' : ''), `${ROOMS.filter(isDone).length} / ${ROOMS.length}`)),
       el('p', 'note', `Every ${STEP} embers melt a seal and bring you a hint.`), el('div', 'tiles', ...ROOMS.map(room))));
-    const now = $('grid').children[last.chapter]; $('grid').scrollTop = last.chapter ? now.offsetTop - $('grid').offsetTop : 0;
+    // new things on trial: only our private page has them, see js/trial.js
+    const trials = ALL.filter(l => l.trial);
+    if (trials.length) $('grid').prepend(el('section', 'chap c' + CHAPTERS.length + ' trials', el('h3', '', 'On trial'), el('p', 'note', 'Two new things, three rooms each.'), el('div', 'tiles', ...trials.map(room))));
+    const now = trials.includes(last) ? $('grid').firstChild : $('grid').querySelector(`.c${last.chapter}:not(.trials)`); $('grid').scrollTop = last.chapter && !last.trial ? now.offsetTop - $('grid').offsetTop : 0;
   }
 
   /* ---- achievements ---- */

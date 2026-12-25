@@ -27,6 +27,9 @@ const Draw = (() => {
   const oval = (x, y, a, b, col) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, a, b, 0, 0, 7); c.fill(); };
   const poly = (pts, col) => { c.fillStyle = col; c.beginPath(); pts.forEach(([x, y], i) => c[i ? 'lineTo' : 'moveTo'](x, y)); c.closePath(); c.fill(); };
   const line = (pts, col, w) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); pts.forEach(([x, y], i) => c[i ? 'lineTo' : 'moveTo'](x, y)); c.stroke(); };
+  // a line over the floor; it breaks where a passage takes the candle to another place
+  const near = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) < 1.7 * T;
+  const walk = (pts, col, w) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); pts.forEach((p, i) => c[i && near(p, pts[i - 1]) ? 'lineTo' : 'moveTo'](p[0], p[1])); c.stroke(); };
   const shadow = (x, y, r) => oval(x, y, r, r * 0.35, 'rgba(0,0,0,.4)');
   const flick = (now, k = 0) => calm.matches ? 0 : Math.sin(now * 22 + k * 5) * 1.2 + Math.sin(now * 9 + k * 3) * 0.8;
   const glow = (x, y, r, col, a) => { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`); c.fillStyle = g; c.fillRect(x - r, y - r, 2 * r, 2 * r); };
@@ -225,13 +228,56 @@ const Draw = (() => {
     }
   }
 
+  /* ---- the secret passage and the draft: both lie in the floor, so hardened wax can cover them ---- */
+  function passage(x, y, now) { // a well with a ring of stones; the same light burns in both ends
+    const X = x * T + 24, Y = y * T + 24, a = calm.matches ? 0.8 : 0.72 + 0.2 * Math.sin(now * 1.8);
+    oval(X, Y + 2, 22, 20, 'rgba(0,0,0,.45)'); oval(X, Y, 21.5, 19.5, '#2a2430');
+    for (let i = 0; i < 9; i++) { // ring of stones
+      const p = i / 9 * Math.PI * 2, q = (i + 0.84) / 9 * Math.PI * 2, at = (t, k) => [X + Math.cos(t) * 21 * k, Y + Math.sin(t) * 19 * k], m = (p + q) / 2;
+      poly([at(p, 1), at(m, 1.04), at(q, 1), at(q, 0.72), at(m, 0.74), at(p, 0.72)], `hsl(165,9%,${36 + rnd(i, 3) * 12}%)`);
+    }
+    oval(X, Y, 14.6, 13.2, '#03100d'); glow(X, Y + 1, 15, '80,230,175', 0.55 * a);
+    c.strokeStyle = `rgba(128,244,196,${a})`; c.lineWidth = 2; c.lineCap = 'round';
+    const spin = calm.matches ? 0 : now * 0.7;
+    for (const k of [0, 1]) { c.beginPath(); for (let i = 0; i <= 14; i++) { const t = spin + k * Math.PI + i * 0.24, r = 1.5 + i * 0.72; c[i ? 'lineTo' : 'moveTo'](X + Math.cos(t) * r, Y + Math.sin(t) * r * 0.9); } c.stroke(); }
+  }
+  function link(a, b, now) { // motes on their way from one end to the other: these two belong together
+    const p = [a[0] * T + 24, a[1] * T + 24], q = [b[0] * T + 24, b[1] * T + 24], len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+    const bend = Math.min(34, len * 0.22), mx = (p[0] + q[0]) / 2 - (q[1] - p[1]) / len * bend * 2, my = (p[1] + q[1]) / 2 + (q[0] - p[0]) / len * bend * 2, n = Math.round(len / 13);
+    for (let i = 0; i < n; i++) {
+      const t = ((i + (calm.matches ? 0.5 : now * 0.55)) / n) % 1, u = 1 - t, edge = Math.min(1, Math.min(t, u) * len / 26);
+      circ(u * u * p[0] + 2 * u * t * mx + t * t * q[0], u * u * p[1] + 2 * u * t * my + t * t * q[1], 1.9, `rgba(128,244,196,${0.62 * edge})`);
+    }
+  }
+  function draft(k, x, y) { // a grate, with the way it blows cut into the stone
+    const X = x * T + 24, Y = y * T + 24, d = Rules.WIND[k];
+    rect(X - 21, Y - 21, 42, 42, 5, '#1c2a33'); rect(X - 19, Y - 19, 38, 38, 4, '#33454f'); rect(X - 16, Y - 16, 32, 32, 3, '#0d161c');
+    c.save(); c.translate(X, Y); c.rotate(Math.atan2(d[1], d[0])); c.lineJoin = c.lineCap = 'round';
+    for (const i of [-1, 0, 1]) line([[i * 9 - 4, -9], [i * 9 + 4.5, 0], [i * 9 - 4, 9]], ['#6f97a8', '#a5cbd9', '#e2f6fc'][i + 1], 3.4);
+    c.restore();
+  }
+  // where a draft takes you from here: moving air along the way, and corners round the tile where you will stand
+  function blow(way, now) {
+    const pts = way.map(([x, y]) => [x * T + 24, y * T + 24]), end = pts[pts.length - 1], move = !calm.matches;
+    for (let i = 1; i < pts.length; i++) {
+      const [a, b] = [pts[i - 1], pts[i]]; if (!near(a, b)) continue;
+      const dx = (b[0] - a[0]) / T, dy = (b[1] - a[1]) / T;
+      for (let j = 0; j < 3; j++) {
+        const t = ((move ? now * 1.5 : 0.4) + j * 0.37 + i * 0.21) % 1, s = (j - 1) * 11, at = v => [a[0] + dx * v * T - dy * s, a[1] + dy * v * T + dx * s];
+        c.lineCap = 'round'; line([at(Math.max(0, t - 0.34)), at(t)], `rgba(205,236,246,${0.62 * Math.sin(Math.PI * t) + 0.08})`, 2.2);
+      }
+    }
+    const r = 20 + (move ? Math.sin(now * 3) * 1.2 : 0);
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) for (const [w, col] of [[5, 'rgba(6,12,16,.6)'], [2.6, '#cdeaf4']])
+      line([[end[0] + sx * r, end[1] + sy * (r - 9)], [end[0] + sx * r, end[1] + sy * r], [end[0] + sx * (r - 9), end[1] + sy * r]], col, w);
+  }
+
   // hardened wax: one poured line with a puddle on every tile you left
   function trail(cells, hx, hy) {
     if (!cells.length) return;
     c.lineCap = c.lineJoin = 'round';
     for (const [w, col, off] of [[17, '#9a8564', 5], [16, '#dfcca6', 2]]) {
-      c.strokeStyle = col; c.lineWidth = w; c.beginPath();
-      cells.forEach(([x, y], i) => c[i ? 'lineTo' : 'moveTo'](x * T + 24, y * T + 25 + off)); c.lineTo(hx, hy + 5 + off); c.stroke();
+      walk([...cells.map(([x, y]) => [x * T + 24, y * T + 25 + off]), [hx, hy + 5 + off]], col, w);
     }
     for (const [x, y] of cells) {
       const X = x * T + 24, Y = y * T + 26, a = 17 + rnd(x, y, 8) * 3;
@@ -243,8 +289,8 @@ const Draw = (() => {
   // a hint: a line of light over the next steps
   function guide(cells, hx, hy, now) {
     const pts = [[hx, hy + 6], ...cells.map(([x, y]) => [x * T + 24, y * T + 28])], end = pts[pts.length - 1];
-    c.lineCap = c.lineJoin = 'round'; line(pts, 'rgba(20,8,4,.55)', 9);
-    c.setLineDash([1, 12]); c.lineDashOffset = calm.matches ? 0 : -now * 26; line(pts, '#ffcf6a', 6.5); c.setLineDash([]);
+    c.lineCap = c.lineJoin = 'round'; walk(pts, 'rgba(20,8,4,.55)', 9);
+    c.setLineDash([1, 12]); c.lineDashOffset = calm.matches ? 0 : -now * 26; walk(pts, '#ffcf6a', 6.5); c.setLineDash([]);
     circ(end[0], end[1], 10, 'rgba(20,8,4,.55)'); flameAt(end[0], end[1] + 6, 1, now);
   }
 
@@ -306,20 +352,29 @@ const Draw = (() => {
     const each = (kinds, fn) => level.map.forEach((row, y) => [...row].forEach((k, x) => { if (kinds.includes(k)) fn(k, x, y); }));
     const put = (k, x, y) => thing(k, x, y, level, s, view, now);
     each('vGb', put);
+    const taken = (x, y) => (s.x === x && s.y === y) || s.trail.some(t => t[0] === x && t[1] === y), ends = [], ways = [];
+    each('p', (k, x, y) => { passage(x, y, now); if (!taken(x, y)) ends.push([x, y]); });
+    each('^_<>', (k, x, y) => { draft(k, x, y); if (!taken(x, y) && !s.win) ways.push(Rules.route(level, s, x, y)); });
     const hx = view.px * T + 24 + (move ? Math.sin(view.shake * 18) * 4 * view.shake : 0), hy = view.py * T + 24;
     if (view.ghost) { c.globalAlpha = view.ghost.a; const l = view.ghost.cells, e = l[l.length - 1]; trail(l, e[0] * T + 24, e[1] * T + 24); c.globalAlpha = 1; for (const [x, y] of l) glow(x * T + 24, y * T + 26, 26, '255,120,30', 0.55 * view.ghost.a); }
-    trail(s.trail, hx, hy);
+    trail(s.trail, view.sink ? -1e4 : hx, hy); // not over the well while the candle goes down
     if (hint) guide(hint, hx, hy, now);
     each('EdoLt*', put);
-    const fy = hero(hx, hy, view.wax, view.face, now, s.dead);
-    if (s.ember && !s.dead) { glow(hx + 15, hy + 9, 13, '255,140,50', 0.5); coal(hx + 15, hy + 9, 0.85, now); }
+    if (ends.length === 2) link(ends[0], ends[1], now);
+    if (!view.trip) for (const way of ways) blow(way, now);
+    // halfway through a passage the candle is out of sight: it sinks into one end and rises from the other
+    const sink = view.sink || 0; let fy = hy;
+    if (sink) { c.save(); c.beginPath(); c.rect(hx - 40, hy - 90, 80, 106); c.clip(); fy = hero(hx, hy + sink * (18 + view.wax * 2.4 + 24), view.wax, view.face, now, s.dead); c.restore(); }
+    else fy = hero(hx, hy, view.wax, view.face, now, s.dead);
+    if (s.ember && !s.dead && !sink) { glow(hx + 15, hy + 9, 13, '255,140,50', 0.5); coal(hx + 15, hy + 9, 0.85, now); }
     const at = (x, y, r, k, a) => ({ x: ox + x * sc, y: oy + y * sc, r: r * sc, k, a }), pulse = 1 + (move ? Math.sin(now * 9) * 0.015 : 0);
     const spots = [at(hx, fy, s.dead ? 30 : (70 + view.wax * 14) * pulse, 1, s.dead ? 0 : 0.24)];
-    each('tb*', (k, x, y) => {
+    each('tb*p^_<>', (k, x, y) => {
       const gone = s.gone.some(t => t[0] === x && t[1] === y), X = x * T + 24, Y = y * T + 24;
       if (k === 't' && gone) spots.push(at(X + 14, Y - 14, 105 * pulse, 0.85, 0.2));
       if (k === 'b' && !gone) spots.push(at(X, Y, 80 * pulse, 0.8, 0.2));
       if (k === '*' && !gone) spots.push(at(X, Y, 40, 0.6, 0));
+      if ('p^_<>'.includes(k) && !taken(x, y)) spots.push(at(X, Y, 46, 0.6, 0));
     });
     light(spots, 0.5);
     ctx.setTransform(sc, 0, 0, sc, ox, oy);
