@@ -1,6 +1,6 @@
 # Candle Crypt: Melt
 
-A turn-based puzzle in the world of Candle Crypt, by Zengrove Games. Every step melts you. 60 levels in 5 chapters, and 12 Sealed Rooms.
+A turn-based puzzle in the world of Candle Crypt, by Zengrove Games. Every step melts you. 112 levels in 7 chapters, and 20 Sealed Rooms.
 
 Plain HTML, CSS and JavaScript: open `index.html` in a browser. No libraries, no build step.
 
@@ -10,8 +10,7 @@ Plain HTML, CSS and JavaScript: open `index.html` in a browser. No libraries, no
 | `css/style.css` | Layout (portrait, landscape, desktop) and looks |
 | `js/rules.js` | The rules. Used by the game, the hints and the checker |
 | `js/solve.js` | Looks for solutions. Used by the hints and the checker |
-| `js/levels.js` | The 60 levels and the Sealed Rooms. Everything that counts levels works it out from here |
-| `js/trial.js` | Six rooms with two new things on trial: the secret passage and the draft. Only our private page loads it |
+| `js/levels.js` | The 112 levels and the Sealed Rooms. Everything that counts levels works it out from here |
 | `js/game.js` | Playing: moves, undo, messages, hints, the end of a level, full screen |
 | `js/menus.js` | Level list, achievements, settings |
 | `js/ui.js` | Small helpers for the screens |

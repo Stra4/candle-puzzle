@@ -15,7 +15,7 @@ const { chromium } = require('playwright'), path = require('path'), ROOT = path.
       await new Promise(r => setTimeout(r, 200));
       document.body.insertAdjacentHTML('beforeend', '<style>' + look + '</style><div id="dusk"></div><div id="share"><small>Candle Crypt</small>Melt</div>');
       await document.fonts.ready; await new Promise(r => setTimeout(r, 100));
-      const level = { id: 'share', chapter: 0, map: ['###########', '#......E..#', '###########'] };
+      const level = { id: 'share', look: 'crypt', map: ['###########', '#......E..#', '###########'] };
       const s = { x: 5, y: 1, wax: 13, trail: [[1, 1], [2, 1], [3, 1], [4, 1]], gone: [], open: false, torches: 0, ember: false };
       Draw.resize();
       Draw.room(level, s, { left: -200, width: 1000, top: 172, height: 144 }, { px: 5, py: 1, wax: 13, face: [1, 0], shake: 0, parts: [], gate: 0, lid: 1 }, 0);

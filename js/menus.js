@@ -6,9 +6,9 @@ const Menus = (() => {
 
   const isDone = l => !!(mask(l) & 1);
   const passed = l => isDone(l) || !!Store.get('skipped')[l.id];
-  // open: everything up to one level after the furthest one passed, and what was open before new levels came in between
+  // open: everything up to one level after the furthest one passed, and what was open before the order changed
   const reach = () => { let n = 0; LEVELS.forEach((l, i) => { if (passed(l)) n = i + 1; }); return n; };
-  const isOpen = l => on.openAll || (l.room ? Ach.embers() >= l.need : l.no <= reach() + 1 || !!Store.get('open')[l.id]);
+  const isOpen = l => on.openAll || !!Store.get('open')[l.id] || (l.room ? Ach.embers() >= l.need || isDone(l) : l.no <= reach() + 1);
   const mine = () => trial || Ach.flame(Ach.has(Store.get('flame')) ? Store.get('flame') : 'orange');
 
   /* ---- level select ---- */
@@ -22,9 +22,9 @@ const Menus = (() => {
   }
   // a Sealed Room: under its seal, with the embers it needs, until there are enough
   function room(l) {
-    const open = isOpen(l), done = isDone(l), b = button(el('b', '', l.trial ? l.short : l.no), () => on.play(ALL.indexOf(l)), 'lv seal');
+    const open = isOpen(l), done = isDone(l), b = button(el('b', '', l.no), () => on.play(ALL.indexOf(l)), 'lv seal');
     b.title = open ? l.name : ''; b.disabled = !open; b.classList.toggle('done', done);
-    b.setAttribute('aria-label', (l.trial ? '' : 'Sealed Room ') + `${l.no}, ` + (open ? l.name + (done ? ', solved' : '') : `opens with ${l.need} embers`));
+    b.setAttribute('aria-label', `Sealed Room ${l.no}, ` + (open ? l.name + (done ? ', solved' : '') : `opens with ${l.need} embers`));
     b.append(open ? icon('flame', done ? 'lit wine' : '') : el('span', 'need', icon('ember', 'lit'), '' + l.need)); if (!open) b.append(icon('seal', 'wax'));
     return b;
   }
@@ -33,13 +33,10 @@ const Menus = (() => {
     $('lSum').replaceChildren(icon('flame', 'lit'), `${Ach.total()} / ${LEVELS.length * 3}`);
     $('grid').replaceChildren(...CHAPTERS.map((c, i) => {
       const n = c.levels.reduce((n, l) => n + lit(mask(l)), 0), t = Ach.clock(c.levels); // best times together, once every level has one
-      return el('section', 'chap c' + i, el('h3', '', c.name, el('small', '', t ? el('span', 'tm', UI.clock(t)) : '', icon('flame', n ? 'lit' : ''), `${n} / ${c.levels.length * 3}`)), el('div', 'tiles', ...c.levels.map(tile)));
-    }), el('section', 'chap c' + CHAPTERS.length, el('h3', '', 'Sealed Rooms', el('small', '', icon('ember', Ach.embers() ? 'lit' : ''), el('span', 'tm', `${Ach.embers()} / ${LEVELS.length}`), icon('flame', ROOMS.some(isDone) ? 'lit wine' : ''), `${ROOMS.filter(isDone).length} / ${ROOMS.length}`)),
+      return el('section', 'chap ' + c.look, el('h3', '', c.name, el('small', '', t ? el('span', 'tm', UI.clock(t)) : '', icon('flame', n ? 'lit' : ''), `${n} / ${c.levels.length * 3}`)), el('div', 'tiles', ...c.levels.map(tile)));
+    }), el('section', 'chap sealed', el('h3', '', 'Sealed Rooms', el('small', '', icon('ember', Ach.embers() ? 'lit' : ''), el('span', 'tm', `${Ach.embers()} / ${LEVELS.length}`), icon('flame', ROOMS.some(isDone) ? 'lit wine' : ''), `${ROOMS.filter(isDone).length} / ${ROOMS.length}`)),
       el('p', 'note', `Every ${STEP} embers melt a seal and bring you a hint.`), el('div', 'tiles', ...ROOMS.map(room))));
-    // new things on trial: only our private page has them, see js/trial.js
-    const trials = ALL.filter(l => l.trial);
-    if (trials.length) $('grid').prepend(el('section', 'chap c' + CHAPTERS.length + ' trials', el('h3', '', 'On trial'), el('p', 'note', 'Two new things, three rooms each.'), el('div', 'tiles', ...trials.map(room))));
-    const now = trials.includes(last) ? $('grid').firstChild : $('grid').querySelector(`.c${last.chapter}:not(.trials)`); $('grid').scrollTop = last.chapter && !last.trial ? now.offsetTop - $('grid').offsetTop : 0;
+    const now = $('grid').children[last.chapter]; $('grid').scrollTop = last.chapter ? now.offsetTop - $('grid').offsetTop : 0;
   }
 
   /* ---- achievements ---- */

@@ -33,9 +33,9 @@ a{color:inherit;text-decoration:none}
 #curve i::before{content:"";position:absolute;left:50%;bottom:calc(100% + 1px);width:min(92%,11px);aspect-ratio:11/18;transform:translateX(-50%);border-radius:50% 50% 50% 50%/68% 68% 32% 32%;background:radial-gradient(ellipse 45% 38% at 50% 70%,#ffe9a0 60%,#ff8a1f 100%);box-shadow:0 0 14px 2px rgba(255,150,50,.45)}
 #curve b{font-style:normal;position:absolute;bottom:calc(100% + 22px);right:0;font-size:16px;white-space:nowrap}
 #curve div a:hover i,#curve div a:focus-visible i{background:var(--amber)}
-.c0{background:hsl(285 24% 17%)}.c1{background:hsl(34 36% 16%)}.c2{background:hsl(203 40% 17%)}.c3{background:hsl(354 42% 17%)}.c4{background:hsl(20 60% 18%)}.c5{background:hsl(336 45% 17%)}
-.band.c0{background:hsl(285 24% 11%)}.band.c1{background:hsl(34 32% 10%)}.band.c2{background:hsl(203 40% 10%)}.band.c3{background:hsl(354 42% 10%)}.band.c4{background:hsl(20 56% 10%)}.band.c5{background:hsl(336 42% 9%)}
-#curve .c5{flex:1.1}
+.crypt{background:hsl(285 24% 17%)}.caverns{background:hsl(34 36% 16%)}.crystal{background:hsl(203 40% 17%)}.magma{background:hsl(354 42% 17%)}.hollow{background:hsl(155 28% 14%)}.wind{background:hsl(226 18% 22%)}.core{background:hsl(20 60% 18%)}.sealed{background:hsl(336 45% 17%)}
+.band.crypt{background:hsl(285 24% 11%)}.band.caverns{background:hsl(34 32% 10%)}.band.crystal{background:hsl(203 40% 10%)}.band.magma{background:hsl(354 42% 10%)}.band.hollow{background:hsl(155 28% 8%)}.band.wind{background:hsl(226 18% 13%)}.band.core{background:hsl(20 56% 10%)}.band.sealed{background:hsl(336 42% 9%)}
+#curve .sealed{flex:1.2}
 
 /* the rooms */
 .rooms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 14px;margin-top:22px}
@@ -154,8 +154,10 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
     'Νέο στοιχείο: η αλυσίδα που ανοίγει το κάγκελο.',
     'Νέο στοιχείο: ο πυρσός. Τον ανάβει μόνο κερί στο «Medium», και η σκάλα ανοίγει όταν ανάψουν όλοι.',
     'Νέο στοιχείο: το μαγκάλι. Λιώνει μία φορά όλο το κερί που άφησες πίσω σου.',
+    'Νέο στοιχείο: το μυστικό πέρασμα. Μπαίνεις από τη μία, βγαίνεις από την άλλη, μία φορά. Καμία πίστα εδώ δεν λύνεται χωρίς αυτό.',
+    'Νέο στοιχείο: το ρεύμα αέρα. Σε σπρώχνει ίσια, και όλη η διαδρομή είναι ένα βήμα. Καμία πίστα εδώ δεν λύνεται χωρίς αυτό.',
     'Τίποτα νέο, όλα μαζί.',
-    'Ένα ανοίγει κάθε 5 ember, το τελευταίο στα 60. Δεν έχουν ember, skip ή δωρεάν hint. Από το IV η δυσκολία ανεβαίνει σταδιακά: πρώτα αλυσίδα, από το VI πυρσός, από το VIII μαγκάλι, και στο XII όλα μαζί.'
+    'Ένα ανοίγει κάθε 5 ember, το τελευταίο στα 100. Δεν έχουν ember, skip ή δωρεάν hint. Κάθε δωμάτιο έχει μόνο στοιχεία που ο παίκτης έχει ήδη μάθει όταν ανοίγει, και η δυσκολία ανεβαίνει από την αρχή ως το τέλος.'
   ];
   const FROM = {
     'first-steps': 'Draft 1, ίδια', 'too-tall': 'Draft 2, με μία σταγόνα παραπάνω', 'rekindled': 'Draft 4, ίδια',
@@ -165,8 +167,9 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
   for (const id of ['reach-higher', 'damp-walls', 'not-too-small', 'twin-torches', 'there-and-back']) FROM[id] = 'Δυσκόλεψε στο build 4';
   for (const id of ['both-sides', 'in-and-out', 'soaked', 'long-way-round', 'under-the-gate', 'easy-reach', 'one-chain-two-gates', 'crawlspace', 'cold-flame', 'close-quarters', 'ring-of-torches', 'deep-crossing',
     'fire-and-water', 'boiling-point', 'double-burn', 'through-the-water', 'one-size-smaller', 'iron-throat', 'twice-through-fire', 'everything-at-once']) FROM[id] = 'Νέα στο build 4';
-  ROOMS.slice(3).forEach(l => { FROM[l.id] = 'Νέο στο build 5'; });
-  const GROUPS = [...CHAPTERS, { name: 'Sealed Rooms', levels: ROOMS }], hash = l => l.room ? '#room-' + (ROOMS.indexOf(l) + 1) : '#level-' + l.no, count = n => n === 1 ? '1 λύση' : n + ' λύσεις';
+  for (const l of ALL) if (l.since) FROM[l.id] = l.room ? 'Νέο στο build 7' : 'Νέα στο build 7';
+  FROM['the-last-flame'] = 'Άλλαξε στο build 7: τώρα είναι η πιο δύσκολη';
+  const GROUPS = [...CHAPTERS, { name: 'Sealed Rooms', look: 'sealed', levels: ROOMS }], hash = l => l.room ? '#room-' + (ROOMS.indexOf(l) + 1) : '#level-' + l.no, count = n => n === 1 ? '1 λύση' : n + ' λύσεις';
   $('many').textContent = `Οι ${LEVELS.length} πίστες και τα ${ROOMS.length} σφραγισμένα δωμάτια`;
   const RATES = { easy: 'Πολύ εύκολη', good: 'Σωστή', hard: 'Πολύ δύσκολη' };
   const range = a => { const lo = Math.min(...a), hi = Math.max(...a); return lo === hi ? '' + lo : lo + '-' + hi; };
@@ -182,7 +185,7 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
       bar.style.height = Math.sqrt(n / top) * 100 + '%'; if (i === hi) bar.append(el('b', '', '' + n));
       a.href = hash(l); a.title = `${l.no}. ${l.name}: ${n}`; a.setAttribute('aria-label', a.title); row.append(a);
     });
-    $('curve').append(el('section', 'c' + ci, el('h3', '', link), row));
+    $('curve').append(el('section', c.look, el('h3', '', link), row));
   });
 
   /* ---- the rooms ---- */
@@ -196,7 +199,7 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
       const mine = el('span', 'mine'); mine.hidden = true; a.append(mine);
       cards.push({ a, pic, mine }); rooms.append(a);
     });
-    const s = el('section', 'band c' + ci, el('h2', '', c.name), el('p', '', ABOUT[ci]), rooms); s.id = 'chapter-' + (ci + 1); $('book').append(s);
+    const s = el('section', 'band ' + c.look, el('h2', '', c.name), el('p', '', ABOUT[ci]), rooms); s.id = 'chapter-' + (ci + 1); $('book').append(s);
   });
   const slot = () => { const w = $('cv').clientWidth, h = $('cv').clientHeight; return { left: 0, top: h * .055, width: w, height: h * .925 }; };
   const still = (l, s) => ({ px: s.x, py: s.y, wax: s.wax, face: [0, 1], shake: 0, parts: [], gate: s.open ? 1 : 0, lid: s.torches ? 1 : 0 });

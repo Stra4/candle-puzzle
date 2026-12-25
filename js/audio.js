@@ -4,15 +4,17 @@
 /* Quiet music, one theme per chapter and one for the Sealed Rooms: the keys and chords of Candle Crypt's regions, played slowly.
    Long chords, a low note under them, and now and then a single bell from the same scale. */
 const Music = (() => {
-  const THEMES = [
-    { root: 45, scale: [0, 2, 3, 5, 7, 8, 10], bar: 5.2, prog: [0, 5, 3, 4], pad: 'sawtooth', cut: 620 },   // Crypt: A minor
-    { root: 50, scale: [0, 2, 3, 5, 7, 9, 10], bar: 5.0, prog: [0, 3, 4, 0], pad: 'sawtooth', cut: 700 },   // Caverns: D dorian
-    { root: 52, scale: [0, 2, 3, 5, 7, 8, 10], bar: 4.8, prog: [0, 5, 2, 6], pad: 'triangle', cut: 1500 },  // Crystal: E minor
-    { root: 48, scale: [0, 1, 3, 5, 7, 8, 10], bar: 4.6, prog: [0, 1, 0, 6], pad: 'sawtooth', cut: 540 },   // Magma: C phrygian
-    { root: 42, scale: [0, 2, 3, 5, 7, 8, 11], bar: 4.4, prog: [0, 5, 4, 0], pad: 'sawtooth', cut: 820 },   // Core: F# harmonic minor
-    { root: 43, scale: [0, 1, 3, 5, 7, 8, 10], bar: 5.6, prog: [0, 5, 1, 0], pad: 'triangle', cut: 900 }    // Sealed Rooms: G phrygian
-  ];
-  let ac = null, bus = null, filt = null, theme = 0, next = 0, bar = 0, vol = 0, last = 4;
+  const THEMES = {
+    crypt: { root: 45, scale: [0, 2, 3, 5, 7, 8, 10], bar: 5.2, prog: [0, 5, 3, 4], pad: 'sawtooth', cut: 620 },   // Crypt: A minor
+    caverns: { root: 50, scale: [0, 2, 3, 5, 7, 9, 10], bar: 5.0, prog: [0, 3, 4, 0], pad: 'sawtooth', cut: 700 },   // Caverns: D dorian
+    crystal: { root: 52, scale: [0, 2, 3, 5, 7, 8, 10], bar: 4.8, prog: [0, 5, 2, 6], pad: 'triangle', cut: 1500 },  // Crystal: E minor
+    magma: { root: 48, scale: [0, 1, 3, 5, 7, 8, 10], bar: 4.6, prog: [0, 1, 0, 6], pad: 'sawtooth', cut: 540 },   // Magma: C phrygian
+    hollow: { root: 47, scale: [0, 2, 3, 5, 7, 8, 10], bar: 5.4, prog: [0, 3, 5, 6], pad: 'triangle', cut: 760 },   // Hollow Ways: B minor
+    wind: { root: 49, scale: [0, 2, 3, 5, 7, 9, 10], bar: 5.6, prog: [0, 6, 3, 0], pad: 'triangle', cut: 1250 },   // Howling Halls: C# dorian
+    core: { root: 42, scale: [0, 2, 3, 5, 7, 8, 11], bar: 4.4, prog: [0, 5, 4, 0], pad: 'sawtooth', cut: 820 },   // Core: F# harmonic minor
+    sealed: { root: 43, scale: [0, 1, 3, 5, 7, 8, 10], bar: 5.6, prog: [0, 5, 1, 0], pad: 'triangle', cut: 900 }    // Sealed Rooms: G phrygian
+  };
+  let ac = null, bus = null, filt = null, theme = 'crypt', next = 0, bar = 0, vol = 0, last = 4;
   const hz = m => 440 * Math.pow(2, (m - 69) / 12);
   const deg = (t, d) => t.root + t.scale[((d % 7) + 7) % 7] + 12 * Math.floor(d / 7);
   function note(type, f, t, len, v, attack, to) {

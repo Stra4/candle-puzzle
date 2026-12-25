@@ -14,10 +14,10 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 DIST = ROOT / 'dist'
 GAME_PAGE = 'https://claude.ai/artifact/7Q2iUND6qA3jDZVu1ZhF62'  # where the level book sends you to play a level
 SEARCH = '\n<meta name="claude:search" content="%s">'
-ABOUT_GAME = ('Candle Crypt: Melt, a turn-based browser puzzle game with 60 levels in five chapters and twelve sealed rooms. You lead a candle through crypt rooms '
+ABOUT_GAME = ('Candle Crypt: Melt, a turn-based browser puzzle game with 112 levels in seven chapters and twenty sealed rooms. You lead a candle through crypt rooms '
               'by swipe, drag or keyboard; each step melts it, hardened wax blocks the way back, and its height decides which holes, chains and '
-              'torches it can use. Dark stone lit by a warm flame, with hints, achievements and flame colours. Similar to one-line path puzzles and Sokoban.')
-ABOUT_BOOK = ('Level book for the browser puzzle game Candle Crypt: Melt. It shows all 60 levels and twelve sealed rooms drawn as in the game, in five chapters and a section of their own, under a row of '
+              'torches it can use; secret passages and drafts carry it further. Dark stone lit by a warm flame, with hints, achievements and flame colours. Similar to one-line path puzzles and Sokoban.')
+ABOUT_BOOK = ('Level book for the browser puzzle game Candle Crypt: Melt. It shows all 112 levels and twenty sealed rooms drawn as in the game, in seven chapters and a section of their own, under a row of '
               'candles whose height is the difficulty of each level. Tap a room to watch every solution step by step and to leave a note about it. '
               'Dark stone and warm flames, text in Greek.')
 
@@ -48,8 +48,6 @@ def make_zip(kind):
     out = DIST / ('melt.zip' if kind == 'none' else f'melt-{kind}.zip')
     inside = [ROOT / 'manifest.webmanifest', *files('css', 'js', 'fonts', 'icons')]
     inside.remove(ROOT / 'icons' / 'share.jpg')
-    if (ROOT / 'js' / 'trial.js') in inside:  # only our private page has what is still on trial
-        inside.remove(ROOT / 'js' / 'trial.js')
     DIST.mkdir(exist_ok=True)
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
         z.writestr('index.html', page)
@@ -73,8 +71,7 @@ def preview():
     head = ''.join(f'<link rel="{r}" href="{h}">\n' for r, h in [
         ('manifest', 'manifest.webmanifest'), ('icon', 'icons/icon-192.png'), ('apple-touch-icon', 'icons/icon-192.png')])
     style = '--claude-color:#efe3d0;--claude-background:#33223a;--claude-radius:12px;--claude-height:46px'
-    game = swap(game_page(), (head, ''),
-                ('js/levels.js"></script>', 'js/levels.js"></script>\n<script src="js/trial.js"></script>'),  # new things on trial ('</title>', '</title>' + SEARCH % ABOUT_GAME),
+    game = swap(game_page(), (head, ''), ('</title>', '</title>' + SEARCH % ABOUT_GAME),
                 ('<body data-screen="title"', '<body data-unlock="all" data-screen="title"'),
                 ('    <div class="row" id="pauseB">', f'    <claude-share style="{style}"></claude-share><claude-comment style="{style}"></claude-comment>\n    <div class="row" id="pauseB">'))
     make_folder('preview', game, files('css', 'js', 'fonts'))

@@ -14,7 +14,7 @@ const Ach = (() => {
     { id: 'rainbow', name: 'Rainbow', o: null, i: null }
   ];
   const flames = l => Store.get('flames')[l.id] || 0, stat = k => () => Store.get('stats')[k] || 0;
-  const solved = c => () => CHAPTERS[c].levels.filter(l => flames(l) & 1).length;
+  const by = look => CHAPTERS.find(c => c.look === look), solved = look => () => by(look).levels.filter(l => flames(l) & 1).length;
   const with_ = bit => () => LEVELS.filter(l => flames(l) & bit).length;
   const total = () => LEVELS.reduce((n, l) => n + [1, 2, 4].filter(b => flames(l) & b).length, 0);
   // the best times of these levels together, or null while one of them has no time yet
@@ -23,15 +23,17 @@ const Ach = (() => {
 
   const all = LEVELS.length, flamesAll = all * 3, part = n => Math.round(flamesAll * n / 4); // the goals follow the number of levels; the ids stay as they were
   const longest = Math.max(...CHAPTERS.map(c => c.levels.length)), CHAPTER = longest * 15, GAME = all * 18; // seconds
-  const chapter = (id, name, i, flame) => [id, name, `Solve every level of ${CHAPTERS[i].name}`, CHAPTERS[i].levels.length, solved(i), flame];
+  const chapter = (id, name, flame) => [id, name, `Solve every level of ${by(id).name}`, by(id).levels.length, solved(id), flame]; // the id is the look of the chapter
 
   // value() counts up to goal; with a flame, the colour is the reward
   const DEFS = [
-    chapter('crypt', 'Out of the Crypt', 0),
-    chapter('caverns', 'Past the Roots', 1),
-    chapter('crystal', 'Through the Crystal', 2, 'blue'),
-    chapter('magma', 'Fireproof', 3, 'red'),
-    chapter('core', 'The Heart Burns Again', 4, 'gold'),
+    chapter('crypt', 'Out of the Crypt'),
+    chapter('caverns', 'Past the Roots'),
+    chapter('crystal', 'Through the Crystal', 'blue'),
+    chapter('magma', 'Fireproof', 'red'),
+    chapter('hollow', 'In One Side, Out the Other'),
+    chapter('wind', 'Against the Wind'),
+    chapter('core', 'The Heart Burns Again', 'gold'),
     ['flames30', 'Warm Glow', `Collect ${part(1)} flames`, part(1), total, 'white'],
     ['flames60', 'Bright Hall', `Collect ${part(2)} flames`, part(2), total, 'purple'],
     ['flames90', 'Bonfire', `Collect ${part(3)} flames`, part(3), total, 'green'],

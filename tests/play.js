@@ -7,7 +7,7 @@
    and the layout on several displays, with and without a notch. */
 const path = require('path'), http = require('http'), fs = require('fs'), os = require('os'), { chromium } = require('playwright');
 const Solve = require('../js/solve.js'), { LEVELS, CHAPTERS, ROOMS, ALL, STEP } = require('../js/levels.js');
-const Rules = require('../js/rules.js'), { TRIALS } = require('../js/trial.js');
+const Rules = require('../js/rules.js');
 const N = LEVELS.length, index = id => LEVELS.findIndex(l => l.id === id), card = id => `.lv >> nth=${ALL.findIndex(l => l.id === id)}`;
 const ROOT = path.join(__dirname, '..'), shots = process.argv[2], KEY = { U: 'ArrowUp', D: 'ArrowDown', L: 'ArrowLeft', R: 'ArrowRight' };
 let bad = 0, URL = ''; const ok = (c, m) => { if (!c) { bad++; console.log('FAIL: ' + m); } };
@@ -51,12 +51,12 @@ async function progress(browser) {
   ok(await p.locator('.lv.done').count() === N, 'all levels are solved');
   await p.reload(); await p.click('#tLevels'); ok(await p.locator('.lv.done').count() === N, 'progress is kept after a reload');
   const got = await store(p, 'got');
-  for (const id of ['crypt', 'caverns', 'crystal', 'magma', 'core', 'flames30', 'flames60', 'ember1', 'ember20', 'ember40', 'sure', 'own', 'quick', 'race', 'sunset', 'thread']) ok(got[id], 'achievement ' + id);
+  for (const id of ['crypt', 'caverns', 'crystal', 'magma', 'hollow', 'wind', 'core', 'flames30', 'flames60', 'ember1', 'ember20', 'ember40', 'sure', 'own', 'quick', 'race', 'sunset', 'thread']) ok(got[id], 'achievement ' + id);
   ok(await store(p, 'embers') === 3, 'the old field for embers is left alone');
   ok(await p.locator('.seal:not([disabled])').count() === ROOMS.length, 'all rooms are open');
   // the fewest steps everywhere completes the collection
   for (const [i, l] of LEVELS.entries()) { const b = best(l); if (b.ember.steps !== l.par) { await p.click(`.lv >> nth=${i}`); await keys(p, b.quick.path); await ended(p); await p.click('#menu', { force: true, timeout: 500 }).catch(() => {}); await p.evaluate(() => { document.querySelector('#sTitle').click(); document.querySelector('#tLevels').click(); }); } }
-  ok((await text(p, '#lSum')) === `${3 * N} / ${3 * N}`, 'all flames'); ok(await p.locator('.chap:not(.c5) .tm').count() === 5, 'a time for every finished chapter'); ok((await store(p, 'got')).flames120, 'achievement for all flames');
+  ok((await text(p, '#lSum')) === `${3 * N} / ${3 * N}`, 'all flames'); ok(await p.locator('.chap:not(.sealed) .tm').count() === CHAPTERS.length, 'a time for every finished chapter'); ok((await store(p, 'got')).flames120, 'achievement for all flames');
   await p.keyboard.press('Escape'); await p.click('#tAwards');
   await p.click('[aria-label="Rainbow flame"]'); ok(await store(p, 'flame') === 'rainbow', 'the rainbow flame can be chosen');
   if (shots) await p.screenshot({ path: path.join(shots, 'awards.png') });
@@ -151,13 +151,42 @@ async function moved(browser) {
   await p.click('#lamp'); ok(await p.isHidden('#hFree') && await p.isHidden('#hSkip') && await p.isEnabled('#hUse'), 'only your own hints in a room'); await p.click('#hUse'); ok((await text(p, '#hint')) === 'Follow the light.' && await store(p, 'hints') === 4, 'a hint works in a room');
   await p.keyboard.press('r'); await keys(p, s); await ended(p); ok((await text(p, '#endT')) === 'Unsealed' && await p.locator('#endF svg').count() === 1 && await p.locator('#endE *').count() === 0, 'a room gives one flame');
   await p.click('#endB .main'); ok((await text(p, '#lvname')) === 'Both Sides', 'after a room the levels go on'); await p.keyboard.press('Escape'); await p.click('#sLevels');
-  ok((await text(p, '#lSum')) === sum && new RegExp('1 / ' + ROOMS.length + '$').test(await text(p, '.c5 h3')), 'the flame of a room is counted on its own'); await p.context().close();
+  ok((await text(p, '#lSum')) === sum && new RegExp('1 / ' + ROOMS.length + '$').test(await text(p, '.sealed h3')), 'the flame of a room is counted on its own'); await p.context().close();
   p = await load(save(16, 12, 1)); ok(await store(p, 'hints') === 1, 'someone who had one ember left has one hint'); await p.context().close();
   // the fifth ember: a hint, the seal, and the way into the room
-  p = await load(save(9, 4, 5, { got: {} })); ok(await store(p, 'hints') === 3, 'four embers bring nothing extra'); ok(await p.isDisabled(card('sealed-1')), 'the first room is sealed');
+  p = await load(save(9, 4, 5, { got: {} })); ok(await store(p, 'hints') === 3, 'four embers bring nothing extra'); ok(await p.isDisabled(card(ROOMS[0].id)), 'the first room is sealed');
   await p.click(card('too-tall')); await keys(p, best(LEVELS[4]).ember.path); await ended(p);
   ok(/\+1 hint.*Room I melts/.test(await text(p, '#endE')) && await store(p, 'hints') === 4, 'the fifth ember'); await p.click('#endB .warm'); ok((await text(p, '#lvname')) === ROOMS[0].name, 'the button leads into the room');
   await p.keyboard.press('Escape'); await p.click('#sLevels'); await p.click(card('too-tall')); await keys(p, best(LEVELS[4]).ember.path); await ended(p); ok(await store(p, 'hints') === 4 && await p.locator('#endE *').count() === 0, 'the same ember counts once');
+  await p.context().close();
+}
+
+// a save from build 5: chapters grew, the rooms are in a new order, and still nothing is lost
+async function moved5(browser) {
+  const OLD = ('first-steps mind-your-head cold-water shrink-to-fit too-tall two-doorways long-drip down-to-the-wick both-sides in-and-out soaked long-way-round the-chain pull-and-duck reach-and-crawl ' +
+    'reach-higher roots-and-rust damp-walls long-way-down rekindled under-the-gate easy-reach one-chain-two-gates crawlspace first-light light-then-crawl not-too-small crystal-gate ' +
+    'twin-torches middle-way glass-corridors so-close cold-flame close-quarters ring-of-torches deep-crossing the-brazier burn-a-way-back red-iron there-and-back two-fires soft-wax ' +
+    'furnace-door magma-heart fire-and-water boiling-point double-burn through-the-water the-descent near-the-door warm-stone the-last-chain burning-low by-a-thread heart-of-the-world ' +
+    'one-size-smaller iron-throat twice-through-fire everything-at-once the-last-flame').trim().split(' ');
+  const save = (n, embers, rooms, more = {}) => JSON.stringify({ done: {}, last: OLD[Math.min(n, OLD.length - 1)], sound: false, music: false, volume: 40, hints: 7, embers: 3, freed: { 'first-steps': 1 }, open: {}, skipped: {}, kept: {}, stats: { steps: 900, torch: 12 },
+    flames: Object.fromEntries([...OLD.slice(0, n).map((i, k) => [i, k < embers ? 31 : 29]), ...rooms.map(i => ['sealed-' + i, 1])]), time: Object.fromEntries(OLD.slice(0, n).map(i => [i, 9])), got: {}, flame: 'orange', ...more });
+  const load = async s => { const p = await page(browser, 'moved5', { before: p => p.addInitScript(s => { if (!localStorage.length) localStorage.setItem('candlecrypt.melt.v1', s); }, s) }); await p.click('#tLevels'); return p; };
+  const open = p => p.evaluate(() => ALL.filter(Menus.isOpen).map(l => l.id)), all = (list, has) => list.filter(i => !has.includes(i)).join();
+  // in the middle: 30 levels, 22 embers, rooms 1 to 4 were open and number 2 is solved
+  let p = await load(save(30, 22, [2], { got: { crypt: 1, flames30: 1, ember20: 1 }, flame: 'white' })), o = await open(p);
+  ok(!all(OLD.slice(0, 31), o), 'levels that were open are closed: ' + all(OLD.slice(0, 31), o)); ok(!all(['sealed-1', 'sealed-2', 'sealed-3', 'sealed-4'], o), 'rooms that were open are closed: ' + all(['sealed-1', 'sealed-2', 'sealed-3', 'sealed-4'], o));
+  ok(!all(ROOMS.filter(r => r.need <= 22).map(r => r.id), o), '22 embers open the first four rooms too'); ok(!o.includes('the-last-flame') && !o.includes('sealed-12') && !o.includes(OLD[31]), 'but nothing that was closed');
+  ok(await p.locator('.seal.done').count() === 1 && await p.locator('.lv.done:not(.seal)').count() === 30, 'solved stays solved'); ok((await text(p, '#lSum')).startsWith(22 * 3 + 8 * 2 + ' / '), 'all flames are there');
+  ok(await store(p, 'hints') === 7 && await store(p, 'flame') === 'white' && (await store(p, 'got')).ember20 === 1 && (await store(p, 'time'))[OLD[3]] === 9 && (await store(p, 'freed'))['first-steps'] === 1, 'hints, colour, achievements, times');
+  ok(await p.evaluate(() => Menus.flame().id) === 'white', 'the colour is still worn');
+  await p.click(card('first-steps')); await keys(p, best(LEVELS[0]).quick.path); await ended(p); await p.reload(); await p.click('#tLevels'); ok((await open(p)).join() === o.join(), 'and the same after saving in this build'); await p.context().close();
+  // the 20th ember: its room was open already, so it brings the hint and says nothing of a seal
+  const same = ROOMS.findIndex((r, i) => /^sealed-[123]$/.test(r.id) && i > 2), n = (same + 1) * 5;
+  p = await load(save(Math.max(20, n), n - 1, [])); const l = LEVELS.find(l => l.id === OLD[n - 1]); if (n <= 20) { await p.click(card(l.id)); await keys(p, best(l).ember.path); await ended(p); ok((await text(p, '#endE')) === '+1 hint.' && await p.locator('#endB .warm').count() === 0 && await store(p, 'hints') === 8, 'a room that was open is not opened again: ' + await text(p, '#endE')); } await p.context().close();
+  // everything solved in build 5
+  p = await load(save(60, 60, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], { got: { sealed: 1, flames120: 1, core: 1 }, flame: 'black' })); o = await open(p);
+  ok(!all([...OLD, ...LEVELS.map(l => l.id)], o), 'after the last level everything new is open'); ok(!all(Array.from({ length: 12 }, (x, i) => 'sealed-' + (i + 1)), o), 'all twelve rooms stay open'); ok(await p.locator('.seal.done').count() === 12, 'and solved');
+  ok(await p.evaluate(() => Ach.has('black') && Ach.has('rainbow') && Ach.has('gold')), 'the colours that were earned stay'); ok(await p.evaluate(() => Menus.flame().id) === 'black', 'the black flame is still worn');
   await p.context().close();
 }
 
@@ -242,10 +271,11 @@ async function layout(browser, name, width, height, touch, notch) {
   const safe = { top: 0, left: 0, right: 0, bottom: 0, ...notch }, shot = async n => { if (shots) await p.screenshot({ path: path.join(shots, `${name}-${n}.png`) }); };
   // nothing leaves the safe part of the display, nothing overlaps, no text is cut
   const look = (what, list, inside) => p.evaluate(([list, inside, safe]) => {
-    const box = q => [...document.querySelectorAll(q)].map(e => { const b = e.getBoundingClientRect(); return b.width && getComputedStyle(e).visibility !== 'hidden' ? { q, l: b.left, t: b.top, r: b.right, b: b.bottom } : null; }).filter(Boolean), e = [];
+    const box = q => [...document.querySelectorAll(q)].map(e => { const list = !!e.closest('#grid'); // a long list scrolls: up and down only its frame counts
+      const b = e.getBoundingClientRect(); return b.width && getComputedStyle(e).visibility !== 'hidden' ? { q, list, l: b.left, t: b.top, r: b.right, b: b.bottom } : null; }).filter(Boolean), e = [];
     const all = list.flatMap(box);
     for (const [i, a] of all.entries()) {
-      if (a.l < safe.left - .5 || a.t < safe.top - .5 || a.r > innerWidth - safe.right + .5 || a.b > innerHeight - safe.bottom + .5) e.push(a.q + ' leaves the display');
+      if (a.l < safe.left - .5 || a.r > innerWidth - safe.right + .5 || !a.list && (a.t < safe.top - .5 || a.b > innerHeight - safe.bottom + .5)) e.push(a.q + ' leaves the display');
       if (!inside) for (const b of all.slice(i + 1)) if (a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1) e.push(a.q + ' overlaps ' + b.q);
     }
     if (document.scrollingElement.scrollHeight > innerHeight || document.scrollingElement.scrollWidth > innerWidth) e.push('the page scrolls');
@@ -273,7 +303,7 @@ async function layout(browser, name, width, height, touch, notch) {
   // panels: they may scroll inside, but must stay on the display
   await p.evaluate(() => { document.body.classList.remove('arrows'); }); await p.click('#menu'); await look('settings', ['#sheet .box'], true); await shot('settings'); await p.click('#sClose');
   await p.click('#lamp'); await look('hint panel', ['#help .box'], true); await shot('help'); await p.click('#hClose');
-  await p.evaluate(() => document.querySelector('#tLevels').click()); await p.evaluate(() => { document.querySelector('#grid').scrollTop = 1e5; }); await look('rooms', ['.c5 .btn', '.c5 h3', '.c5 .note']); await shot('rooms');
+  await p.evaluate(() => document.querySelector('#tLevels').click()); await p.evaluate(() => { document.querySelector('#grid').scrollTop = 1e5; }); ok(await p.evaluate(b => [...document.querySelectorAll('.sealed .btn')].pop().getBoundingClientRect().bottom <= innerHeight - b, safe.bottom), name + ': the last room cannot be reached'); await look('rooms', ['.sealed .btn', '.sealed h3', '.sealed .note']); await shot('rooms');
   await p.click(`.lv >> nth=${N - 1}`); await p.waitForTimeout(700); await shot('last');
   // the fullest end panel: the fifth ember, all three flames asked for, and an offer
   await p.evaluate(() => { Ads.kind = 'test'; LEVELS.slice(0, 4).forEach(l => { Store.get('flames')[l.id] = 3; }); });
@@ -281,8 +311,8 @@ async function layout(browser, name, width, height, touch, notch) {
   await p.context().close();
 }
 
-// the secret passage and the draft: first the rules alone, then the rooms on trial, which only our private page has
-async function trial(browser) {
+// the secret passage and the draft: first the rules alone, then on the page
+async function air(browser) {
   const go = (wax, path, ...map) => { // plays a small room and gives the last state, or why it was blocked
     const l = { wax, map: ['#######', ...map, '#######'] }; let s = Rules.start(l);
     for (const k of path) { const r = Rules.step(l, s, ...Rules.DIRS[k]); if (!r.state) return r; s = r.state; } return s;
@@ -298,34 +328,19 @@ async function trial(browser) {
   is(go(9, 'R', '#@>._.#', '#.....#', '#.....#'), 4, 3, 8, 'one draft into another'); is(go(9, 'R', '#@>.p.#', '#....p#'), 5, 2, 8, 'a draft into a passage');
   is(go(9, 'L', '#..>@.#'), 3, 1, 8, 'against the draft: it only holds you');
 
-  const extra = p => p.route('**/js/levels.js', r => r.fulfill({ contentType: 'text/javascript', body: ['levels', 'trial'].map(f => fs.readFileSync(path.join(ROOT, 'js', f + '.js'), 'utf8')).join('\n') }));
-  for (const motion of ['reduce', 'no-preference']) {
-    const p = await page(browser, 'trial', { reducedMotion: motion, before: extra }, '?unlock=all');
-    for (const [i, l] of TRIALS.entries()) for (const s of motion === 'reduce' ? Solve.all(l).list : [Solve.all(l).list[0]]) {
-      await p.evaluate(i => { document.querySelector('#tLevels').click(); document.querySelectorAll('.trials .lv')[i].click(); }, i); await keys(p, s.path);
-      await ended(p).catch(() => ok(false, l.name + ' did not end')); ok((await text(p, '#endT')) === 'Solved' && (await text(p, '#endP')).includes(`${s.steps} steps, ${s.wax} wax left`), l.name + ': the page and the solver differ');
-    }
-    await p.click('#endB .main'); ok(await p.getAttribute('body', 'data-screen') === 'levels', 'after the last one comes the list'); ok((await text(p, '#lSum')) === `0 / ${3 * N}` && await p.evaluate(() => Ach.embers()) === 0, 'they count for nothing');
-    if (motion === 'reduce') { await p.context().close(); continue; }
-    // undo and restart while the candle is still on its way
-    await p.evaluate(() => document.querySelectorAll('.trials .lv')[3].click()); await keys(p, 'RRR'); await p.keyboard.press('z'); ok(await wax(p) === 10 && /^2 /.test(await text(p, '#stepn')), 'undo takes the whole draft back');
-    await keys(p, 'R'); await p.keyboard.press('r'); ok(await wax(p) === 12, 'restart in a draft'); await p.keyboard.press('z'); ok(await wax(p) === 9, 'and undone');
-    // hints lead through all of them
-    for (const [i, l] of TRIALS.entries()) {
-      await p.evaluate(i => { document.querySelector('#tLevels').click(); document.querySelectorAll('.trials .lv')[i].click(); }, i);
-      for (let n = 0; n < 40 && !(await p.evaluate(() => __won())); n++) {
-        let g = await p.evaluate(() => __guide()); if (!g) { await p.keyboard.press('h'); await p.click('#hFree'); g = await p.evaluate(() => __guide()); } await keys(p, g[0]);
-      }
-      await ended(p).catch(() => ok(false, l.name + ': the hints do not lead out'));
-    }
-    await p.context().close();
+  const p = await page(browser, 'air', {}, '?unlock=all'), D = LEVELS.find(l => l.id === 'carried-away'); await p.click('#tLevels'); // with the motion on
+  const start = l => p.evaluate(i => { document.querySelector('#tLevels').click(); document.querySelectorAll('.lv')[i].click(); }, ALL.indexOf(l)), some = CHAPTERS.filter(c => 'hollow wind'.includes(c.look)).flatMap(c => [c.levels[0], c.levels[7], c.levels[15]]);
+  for (const l of some) { // keys faster than the candle travels
+    const s = Solve.all(l).list[0]; await start(l); await keys(p, s.path); await ended(p).catch(() => ok(false, l.name + ' did not end')); ok((await text(p, '#endP')).includes(`${s.steps} steps, ${s.wax} wax left`), l.name + ': the page and the solver differ');
   }
+    // undo and restart while the candle is still on its way
+    await p.evaluate(() => { Store.get('flames')['carried-away'] = 0; }); await start(D); await keys(p, 'RRR'); await p.keyboard.press('z'); ok(await wax(p) === 10 && /^2 /.test(await text(p, '#stepn')), 'undo takes the whole draft back');
+    await keys(p, 'R'); await p.keyboard.press('r'); ok(await wax(p) === 12, 'restart in a draft'); await p.keyboard.press('z'); ok(await wax(p) === 9, 'and undone');
   // a finger that leads the candle lets go of it when a draft or a passage takes it away
-  const p = await page(browser, 'trial', { before: extra }, '?unlock=all'); await p.click('#tLevels'); await p.click('.trials .lv >> nth=3'); await p.waitForTimeout(400);
-  const at = (x, y) => p.evaluate(([x, y]) => { const s = document.querySelector('#slot').getBoundingClientRect(), l = ALL.find(l => l.id === 'trial-draft-1'), a = Draw.tileAt(l, s, 0, 0), b = Draw.tileAt(l, s, 1, 0), u = b[0] - a[0]; return [(x + .5 - a[0]) / u, (y + .5 - a[1]) / u]; }, [x, y]);
+  await start(D); await p.waitForTimeout(400);
+  const at = (x, y) => p.evaluate(([x, y]) => { const s = document.querySelector('#slot').getBoundingClientRect(), l = ALL.find(l => l.id === 'carried-away'), a = Draw.tileAt(l, s, 0, 0), b = Draw.tileAt(l, s, 1, 0), u = b[0] - a[0]; return [(x + .5 - a[0]) / u, (y + .5 - a[1]) / u]; }, [x, y]);
   await p.mouse.move(...await at(2, 1)); await p.mouse.down(); await p.waitForTimeout(350); for (const x of [3, 4, 5]) { await p.mouse.move(...await at(x, 1), { steps: 4 }); await p.waitForTimeout(150); }
   await p.waitForTimeout(900); ok(/^3/.test(await text(p, '#stepn')) && await wax(p) === 9, 'led into a draft: ' + await text(p, '#stepn')); await p.mouse.up(); await p.context().close();
-  const q = await page(browser, 'public'); await q.click('#tLevels'); ok(await q.locator('.trials').count() === 0 && await q.locator('.lv').count() === ALL.length, 'the public game has nothing on trial'); await q.context().close();
 }
 
 // a window with no room left for the candle must not freeze the title
@@ -341,7 +356,7 @@ async function tiny(browser) {
 (async () => {
   await new Promise(r => server.listen(0, '127.0.0.1', r)); URL = `http://127.0.0.1:${server.address().port}/`;
   // the parts do not depend on each other: as many at a time as there are processors, the long ones first
-  const parts = [['guided', b => guided(b, 0)], ['guided2', b => guided(b, 1)], ['trial', trial], ['moved', moved], ['sealed', sealed], ['ads', ads], ...SIZES.map(s => [s[0], b => layout(b, ...s)]), ['progress', progress], ['touch', touch], ['controls', controls], ['crazy', crazy], ['hints', hints], ['tiny', tiny]];
+  const parts = [['guided', b => guided(b, 0)], ['guided2', b => guided(b, 1)], ['air', air], ['moved', moved], ['moved5', moved5], ['sealed', sealed], ['ads', ads], ...SIZES.map(s => [s[0], b => layout(b, ...s)]), ['progress', progress], ['touch', touch], ['controls', controls], ['crazy', crazy], ['hints', hints], ['tiny', tiny]];
   const only = process.env.ONLY && process.env.ONLY.split(','), todo = parts.filter(([n]) => !only || only.includes(n));
   await Promise.all(Array.from({ length: Math.min(6, os.cpus().length) }, async () => {
     const b = await chromium.launch();

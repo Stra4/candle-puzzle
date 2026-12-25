@@ -4,7 +4,10 @@
   const { $, el, icon, button, label, mask, SIGN, clock, time } = UI;
   // for testing: ?unlock=all in the address, or <body data-unlock="all">, opens every level and adds a switch for test ads
   const openAll = new URLSearchParams(location.search).get('unlock') === 'all' || document.body.dataset.unlock === 'all';
-  const STORY = ['The sun is dying. You are the last flame.', 'Old roots, and rusted chains.', 'Dark torches wait for a flame.', 'Here the old fires still burn.', 'The heart of the world is near.'];
+  const STORY = {
+    crypt: 'The sun is dying. You are the last flame.', caverns: 'Old roots, and rusted chains.', crystal: 'Dark torches wait for a flame.', magma: 'Here the old fires still burn.',
+    hollow: 'Someone dug ways under the stone.', wind: 'The deep draws its breath.', core: 'The heart of the world is near.', sealed: 'Someone sealed this room for a reason.'
+  };
 
   let screen = 'title', li = 0 /* place in ALL: the levels, then the Sealed Rooms */, S = null, past = [], flash = '', lag = 0, now = 0;
   let run = null;    // this try:        { time, undone }
@@ -26,19 +29,19 @@
     }
     if (name === 'levels') Menus.levels();
     if (name === 'awards') { UI.quiet(); Menus.awards(); } // everything that was still to be announced is in the list
-    if (name !== 'play') Music.theme(0);
+    if (name !== 'play') Music.theme('crypt');
   }
   const todo = l => !Menus.isDone(l) && Menus.isOpen(l), first = () => LEVELS.find(l => todo(l) && !Store.get('skipped')[l.id]) || LEVELS.find(todo);
   function resume() { // the last level played, or the first unsolved one if that is already done
     const last = ALL.find(l => l.id === Store.get('last')), l = last && todo(last) ? last : first() || last || ALL[0];
     play(ALL.indexOf(l));
   }
-  const title = l => l.trial ? l.no : (l.room ? 'Sealed Room ' : 'Level ') + l.no;
+  const title = l => (l.room ? 'Sealed Room ' : 'Level ') + l.no;
   function play(i) {
     li = i; S = Rules.start(level()); past = []; flash = ''; lag = 0; gain = ended = null;
     run = { time: 0, undone: false }; visit = { tries: 0, total: 0 };
     Object.assign(view, { px: S.x, py: S.y, wax: S.wax, face: [0, 1], shake: 0, parts: [], gate: 0, lid: S.torches ? 1 : 0, ghost: null, trip: null, sink: 0 });
-    Store.set('last', level().id); Music.theme(level().chapter);
+    Store.set('last', level().id); Music.theme(level().look);
     $('lvname').textContent = level().name; $('lvno').textContent = title(level());
     show('play'); update(); banner((level().room || level() === CHAPTERS[level().chapter].levels[0]) && !Menus.isDone(level()));
   }
@@ -46,7 +49,7 @@
   function banner(yes) {
     clearTimeout(bannerT); $('banner').classList.toggle('show', yes); if (!yes) return;
     const l = level(), c = l.chapter, [a, b, d] = $('banner').children;
-    a.textContent = l.room ? title(l) : 'Chapter ' + (c + 1); b.textContent = l.room ? l.name : CHAPTERS[c].name; d.textContent = l.trial ? l.about : l.room ? 'Someone sealed this room for a reason.' : STORY[c];
+    a.textContent = l.room ? title(l) : 'Chapter ' + (c + 1); b.textContent = l.room ? l.name : CHAPTERS[c].name; d.textContent = STORY[l.look];
     bannerT = setTimeout(() => banner(false), 3200);
   }
 
@@ -141,7 +144,7 @@
     F[l.id] = m; if (gain.best) T[l.id] = t; D[l.id] = Math.max(S.wax, D[l.id] || 0);
     if (gain.ember) { // every STEP embers bring a hint, and open the next Sealed Room as long as there is one
       gain.count = Ach.embers();
-      if (gain.count % STEP === 0) { gain.room = ROOMS[gain.count / STEP - 1]; Store.set('hints', Store.get('hints') + 1); }
+      if (gain.count % STEP === 0) { gain.room = sealedAt(gain.count / STEP - 1); Store.set('hints', Store.get('hints') + 1); }
     }
     if (all === 7) Store.count('triple');
     if (S.wax === 1) Store.count('thread');
@@ -149,10 +152,10 @@
     Store.save();
     if (!(old & 1) && closes(l)) Ads.happy();
   }
+  const sealedAt = i => ROOMS[i] && !Store.get('open')[ROOMS[i].id] ? ROOMS[i] : null; // the room a fifth ember opens, unless it was open before the rooms were put in a new order
   const closes = l => !l.room && l === CHAPTERS[l.chapter].levels[CHAPTERS[l.chapter].levels.length - 1]; // the last level of its chapter
   const breaks = i => i >= 4 && i < LEVELS.length; // the first four levels are never interrupted
   function next() {
-    if (level().trial) { const l = ALL[li + 1]; return l && l.trial ? play(li + 1) : show('levels'); }
     if (level().room) { const l = first(); return l ? play(ALL.indexOf(l)) : show('levels'); } // back to where the levels go on
     const i = li + 1;
     if (i >= LEVELS.length) show('levels'); else if (gain && gain.offer || !breaks(i)) play(i); else Ads.between(() => play(i));
@@ -164,7 +167,7 @@
   const aim = () => { const m = mask(level()); return level().room || !(m & 1) ? 'stairs' : !(m & 2) ? 'ember' : 'steps'; };
   const lost = () => !level().room && !Menus.isDone(level()) && (visit.tries >= 3 || visit.total >= 180); // stuck here for a while
   const canSkip = () => lost() && li < LEVELS.length - 1 && !Store.get('skipped')[level().id];
-  const canFree = () => level().trial || !level().room && (Ads.on || lost() && !Store.get('freed')[level().id]); // with ads: for an ad. Without: once in every unsolved level
+  const canFree = () => !level().room && (Ads.on || lost() && !Store.get('freed')[level().id]); // with ads: for an ad. Without: once in every unsolved level
   function help() {
     if (screen !== 'play' || S.win || Ads.busy || !$('sheet').hidden || !$('help').hidden) return;
     const n = Store.get('hints'), skip = canSkip(), free = canFree(), l = level();
@@ -197,7 +200,7 @@
   $('hUse').onclick = () => { Store.set('hints', Store.get('hints') - 1); light(); };
   $('hFree').onclick = () => {
     if (Ads.on) Ads.reward(() => { freeAt = performance.now() / 1000 + 60; light(); }, noAd);
-    else { if (!level().trial) Store.get('freed')[level().id] = 1; light(); } // light() saves it
+    else { Store.get('freed')[level().id] = 1; light(); } // light() saves it
   };
   $('hSkip').onclick = () => { const go = () => { Store.get('skipped')[level().id] = 1; Store.save(); play(li + 1); }; if (Ads.on) Ads.reward(go, noAd); else go(); };
   $('hClose').onclick = () => { $('help').hidden = true; };
@@ -219,7 +222,7 @@
   }
   function endPanel(l) {
     const last = li === LEVELS.length - 1, c = CHAPTERS[l.chapter];
-    $('endT').textContent = S.win ? (l.trial ? 'Solved' : l.room ? 'Unsealed' : last ? 'The heart burns again' : closes(l) ? 'Out of ' + c.name : 'Onward') : S.dead ? 'Burnt out' : 'Sealed in';
+    $('endT').textContent = S.win ? (l.room ? 'Unsealed' : last ? 'The heart burns again' : closes(l) ? 'Out of ' + c.name : 'Onward') : S.dead ? 'Burnt out' : 'Sealed in';
     $('endF').replaceChildren(...(S.win && l.room ? [el('div', gain.fresh ? 'new' : '', icon('flame', 'lit wine'), el('span', '', title(l)))] : S.win ? [[1, 'Stairs reached'], [2, 'Ember carried out'], [4, 'Fewest steps:\u00a0' + l.par]].map(([b, text]) =>
       el('div', gain.fresh & b ? 'new' : '', icon(SIGN[b], mask(l) & b ? 'lit' : ''), el('span', '', text))) : []));
     $('endP').replaceChildren(...(!S.win ? [S.dead ? 'Your wax ran out before the stairs.' : 'There is no way on from here.']
@@ -239,7 +242,7 @@
   // a new ember fills one of five places; the fifth brings a hint and melts the seal of the next room
   function emberRow() {
     const box = $('endE'); box.replaceChildren(); if (!S.win || !gain.ember) return;
-    const n = (gain.count - 1) % STEP + 1, full = n === STEP, room = gain.room, coming = ROOMS[Math.ceil(gain.count / STEP) - 1], left = STEP - n;
+    const n = (gain.count - 1) % STEP + 1, full = n === STEP, room = gain.room, coming = sealedAt(Math.ceil(gain.count / STEP) - 1), left = STEP - n;
     const row = el('div', 'five', ...Array.from({ length: STEP }, (x, i) => icon('ember', (i < n ? 'lit' : '') + (i === n - 1 ? ' in' : ''))));
     row.setAttribute('role', 'img'); row.setAttribute('aria-label', `${n} of ${STEP} embers`);
     if (full && room) row.append(el('span', 'door', el('b', room.no.length > 3 ? 'long' : '', room.no), icon('seal', 'melt')));
@@ -318,7 +321,7 @@
     requestAnimationFrame(frame);
   }
   // with everything open, #level-12 or #room-2 in the address opens it: tools/book.html links here
-  const asked = () => { const m = openAll && /^#(level|room|trial)-(\d+)$/.exec(location.hash), l = m && ({ room: ROOMS, trial: ALL.filter(l => l.trial) }[m[1]] || LEVELS)[m[2] - 1]; if (l) play(ALL.indexOf(l)); };
+  const asked = () => { const m = openAll && /^#(level|room)-(\d+)$/.exec(location.hash), l = m && (m[1] === 'room' ? ROOMS : LEVELS)[m[2] - 1]; if (l) play(ALL.indexOf(l)); };
   addEventListener('hashchange', asked);
   $('version').textContent = 'Build ' + $('version').dataset.build + ' · © 2026 Zengrove Games';
   Ads.init({ pause: hush, resume: hush }).then(() => {

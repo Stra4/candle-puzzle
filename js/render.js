@@ -6,15 +6,17 @@ const Draw = (() => {
   const still = document.createElement('canvas'), dark = document.createElement('canvas'), dk = dark.getContext('2d');
   const calm = matchMedia('(prefers-reduced-motion:reduce)');
   // one look per chapter: the regions of Candle Crypt. wall and floor are [hue, saturation, lightness]
-  const THEMES = [
-    { wall: [280, 18, 14], floor: [312, 16, 25], back: '#120a16', dark: '7,3,12' },
-    { wall: [32, 22, 13], floor: [35, 25, 23], back: '#140c06', dark: '8,5,2', deco: 'roots' },
-    { wall: [203, 26, 14], floor: [201, 32, 25], back: '#071016', dark: '2,6,12', deco: 'crystal' },
-    { wall: [352, 30, 12], floor: [356, 34, 22], back: '#110406', dark: '12,2,4', deco: 'lava' },
-    { wall: [18, 46, 13], floor: [26, 56, 25], back: '#180802', dark: '14,4,0', deco: 'core' },
-    { wall: [338, 24, 12], floor: [330, 18, 22], back: '#12060d', dark: '10,2,8', deco: 'wax' } // the Sealed Rooms
-  ];
-  let c = ctx, W = 0, H = 0, dpr = 1, stillKey = '', th = THEMES[0], fire = { o: '#ff8a1f', i: '#ffe9a0' };
+  const THEMES = {
+    crypt: { wall: [280, 18, 14], floor: [312, 16, 25], back: '#120a16', dark: '7,3,12' },
+    caverns: { wall: [32, 22, 13], floor: [35, 25, 23], back: '#140c06', dark: '8,5,2', deco: 'roots' },
+    crystal: { wall: [203, 26, 14], floor: [201, 32, 25], back: '#071016', dark: '2,6,12', deco: 'crystal' },
+    magma: { wall: [352, 30, 12], floor: [356, 34, 22], back: '#110406', dark: '12,2,4', deco: 'lava' },
+    hollow: { wall: [158, 15, 12], floor: [150, 12, 22], back: '#07100c', dark: '3,9,7', deco: 'moss' },
+    wind: { wall: [226, 13, 17], floor: [224, 12, 28], back: '#0d0f17', dark: '6,7,14', deco: 'cloth' },
+    core: { wall: [18, 46, 13], floor: [26, 56, 25], back: '#180802', dark: '14,4,0', deco: 'core' },
+    sealed: { wall: [338, 24, 12], floor: [330, 18, 22], back: '#12060d', dark: '10,2,8', deco: 'wax' }
+  };
+  let c = ctx, W = 0, H = 0, dpr = 1, stillKey = '', th = THEMES.crypt, fire = { o: '#ff8a1f', i: '#ffe9a0' };
 
   /* ---- helpers ---- */
   // roundRect is missing before Safari 16, so the corners are drawn by hand
@@ -89,6 +91,20 @@ const Draw = (() => {
         const h = 13 + r(4 + j) * 13, a = j * 0.42, tx = bx + j * 7 + Math.sin(a) * h, ty = by - Math.cos(a) * h, w = 4.6;
         poly([[bx + j * 7 - w, by], [tx, ty], [bx + j * 7 + w, by]], col); poly([[bx + j * 7, by], [tx, ty], [bx + j * 7 + w, by]], 'rgba(255,255,255,.35)');
       }
+    }
+    if (th.deco === 'moss') {
+      if (r(0) < 0.34) for (let n = 0; n < 4; n++) { // hanging moss
+        const px = X + 6 + n * 10 + r(1 + n) * 6, len = 8 + r(5 + n) * 20, end = Math.min(Y + hi - 3, Y + lo + len);
+        line([[px, Y + lo], [px + (r(9 + n) - 0.5) * 5, (Y + lo + end) / 2], [px, end]], `rgb(${62 + r(13) * 20},${88 + r(14) * 18},58)`, 3.4 - n % 2);
+      } else if (r(0) < 0.56 && hi > 45) for (let n = 0; n < 3; n++) { // pale mushrooms
+        const px = X + 11 + n * 11 + r(20 + n) * 5, s = 3.4 + r(24 + n) * 3.4, py = Y + 44; line([[px, py], [px, py - s * 2]], '#b9ab90', 2.6);
+        c.fillStyle = '#d8c7a4'; c.beginPath(); c.arc(px, py - s * 2, s, Math.PI, 0); c.fill(); oval(px - s * 0.3, py - s * 2.4, s * 0.3, s * 0.2, '#fff3d8');
+      }
+    }
+    if (th.deco === 'cloth' && r(0) < 0.4 && hi - lo > 28) { // torn cloth on a nail, always blown to one side
+      const px = X + 10 + r(1) * 6, py = Y + lo + 5, w = 9 + r(2) * 5, len = Math.min(28, hi - lo - 8), lean = 7 + r(3) * 9, at = (u, v) => [px + u * w + lean * v * v, py + v * len], col = ['#6f3f4a', '#5a5a78', '#75654a'][Math.floor(r(4) * 3)];
+      poly([at(0, 0), at(1, 0), at(1, 0.5), at(1.1, 0.9), at(0.75, 0.72), at(0.55, 1), at(0.3, 0.76), at(0.05, 0.94), at(0, 0.5)], col);
+      poly([at(0, 0), at(0.32, 0), at(0.32, 0.5), at(0.3, 0.76), at(0.05, 0.94), at(0, 0.5)], 'rgba(255,255,255,.09)'); line([at(-0.15, 0), at(1.15, 0)], '#2a2530', 2.6);
     }
     if (th.deco === 'wax' && r(0) < 0.42) { // old sealing wax that ran down the stone
       for (let n = 0; n < 3; n++) { const px = X + 9 + n * 12 + r(1 + n) * 6, end = Math.min(Y + hi - 5, Y + lo + 9 + r(5 + n) * 24); line([[px, Y + lo + 2], [px, end]], '#6d1420', 5); circ(px, end, 3.6, '#7e1a26'); circ(px - 1, end - 1, 1.1, '#b8434a'); }
@@ -346,7 +362,7 @@ const Draw = (() => {
 
   /* view: { px, py, wax, face, shake, parts, gate, lid, ghost } are the smoothed values, s is the real state */
   function room(level, s, slot, view, now, flame, hint) {
-    th = THEMES[level.chapter || 0]; fire = flame || fire;
+    th = THEMES[level.look] || THEMES.crypt; fire = flame || fire;
     const { sc, ox, oy } = place(level, slot), move = !calm.matches;
     backdrop(level.id, level, sc, ox, oy);
     const each = (kinds, fn) => level.map.forEach((row, y) => [...row].forEach((k, x) => { if (kinds.includes(k)) fn(k, x, y); }));
@@ -383,7 +399,7 @@ const Draw = (() => {
 
   // gap is the free part of the page between the name and the buttons
   function title(now, flame, gap) {
-    th = THEMES[0]; fire = flame || fire;
+    th = THEMES.crypt; fire = flame || fire;
     const w = gap.width * dpr, h = gap.height * dpr, sc = Math.max(0.5, Math.min(W > H ? H / 190 : H / 320, h / 96, w / 62)); // never 0: in a tiny window there is no free part
     const cx = Math.round((gap.left + gap.width / 2) * dpr), fy = Math.round((gap.top + gap.height / 2) * dpr + 13 * sc);
     backdrop('title', null, sc, cx, fy);
@@ -395,7 +411,7 @@ const Draw = (() => {
 
   // level select and anything else without a room
   function wall(now) {
-    th = THEMES[0];
+    th = THEMES.crypt;
     backdrop('wall', null, 1.5 * dpr, 0, 0);
     light([{ x: W / 2, y: 0, r: Math.max(W, H) * 0.9 * (1 + (calm.matches ? 0 : Math.sin(now * 9) * 0.01)), a: 0.12 }], 0.6);
   }
